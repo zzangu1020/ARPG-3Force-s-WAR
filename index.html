@@ -1959,13 +1959,13 @@ function poseHero(gdt, rdt){
       bob = Math.abs(s) * 0.085;
       lean = 0.17;
       aRx = 0.35 - s * 0.8; aLx = 0.35 + s * 0.8;
-      aRz = -0.3; aLz = 0.3; eR = -0.4; eL = -0.4;
+      aRz = 0.3; aLz = -0.3; eR = -0.4; eL = -0.4;
       cloakX = 0.55 + Math.abs(s) * 0.12;
     } else {
       bob = Math.sin(hero.anim * 2) * 0.025;
       lean = 0.02;
       aRx = 0.06 + Math.sin(hero.anim * 2) * 0.03; aLx = aRx; eR = -0.15; eL = -0.15;
-      aRz = -0.34; aLz = 0.34;
+      aRz = 0.34; aLz = -0.34;
     }
   } else if(st === 'attack'){
     const DUR = hero.comboIdx === 2 ? 0.42 : 0.30;
@@ -2005,12 +2005,12 @@ function poseHero(gdt, rdt){
       const q = clamp((hero.t - HEAVY_FALL) / 0.3, 0, 1);
       twist = 13 * HEAVY_RISE;
       lean = 0.45 - q * 0.3;
-      aRx = 0.5; aRz = -0.5; aLx = 0.5; aLz = 0.5; eR = -0.3; eL = -0.3;
+      aRx = 0.5; aRz = 0.45; aLx = 0.5; aLz = -0.45; eR = -0.3; eL = -0.3;
       legL = -0.5; legR = 0.35; kneeL = 0.7; kneeR = 0.55;
       bob = -0.14 * (1 - q);
     }
   } else if(st === 'dash'){
-    lean = 0.62; aRx = 0.85; aRz = -0.35; aLx = 0.85; aLz = 0.35; eR = -0.2; eL = -0.2;
+    lean = 0.62; aRx = 0.85; aRz = 0.35; aLx = 0.85; aLz = -0.35; eR = -0.2; eL = -0.2;
     legL = -1.05; legR = 0.7; kneeL = 0.5; kneeR = 0.85; cloakX = 1.0; bob = 0.05;
   } else if(st === 'whirl'){
     twist = hero.t * 32;
@@ -3219,11 +3219,11 @@ function dropItem(kind, tier, x, z){
   x = cp.x; z = cp.z;
   const grp = new THREE.Group(); grp.position.set(x, 0, z);
   const col = def.color;
-  const pillarMat = new THREE.MeshBasicMaterial({ color: cLin(col), transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-  const pillar = new THREE.Mesh(geo('pillar', function(){ return new THREE.CylinderGeometry(0.26, 0.42, 5.8, 12, 1, true); }), pillarMat);
+  const pillarMat = new THREE.MeshBasicMaterial({ color: cLin(col), transparent: true, opacity: 0.36, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const pillar = new THREE.Mesh(geo('pillar', function(){ return new THREE.CylinderGeometry(0.22, 0.36, 5.8, 12, 1, true); }), pillarMat);
   pillar.position.y = 2.9; grp.add(pillar);
-  const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-  const core = new THREE.Mesh(geo('pillarCore', function(){ return new THREE.CylinderGeometry(0.07, 0.1, 5.8, 8, 1, true); }), coreMat);
+  const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.36, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const core = new THREE.Mesh(geo('pillarCore', function(){ return new THREE.CylinderGeometry(0.055, 0.085, 5.8, 8, 1, true); }), coreMat);
   core.position.y = 2.9; grp.add(core);
   const ringMat = new THREE.MeshBasicMaterial({ color: cLin(col), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const ring = new THREE.Mesh(geo('dropring', function(){ return new THREE.RingGeometry(0.55, 0.8, 30); }), ringMat);
@@ -3295,9 +3295,9 @@ function updateDrops(dt, rdt){
   for(let i = drops.length - 1; i >= 0; i--){
     const d = drops[i];
     d.t += dt;
-    const pulse = 0.5 + 0.22 * Math.sin(d.t * 5.2);
+    const pulse = 0.32 + 0.16 * Math.sin(d.t * 5.2);
     d.pillarMat.opacity = pulse;
-    d.coreMat.opacity = 0.35 + 0.2 * Math.sin(d.t * 7.1);
+    d.coreMat.opacity = 0.26 + 0.14 * Math.sin(d.t * 7.1);
     d.light.intensity = 1.3 + 0.5 * Math.sin(d.t * 6.3);
     d.icon.position.y = 1.35 + Math.sin(d.t * 2.6) * 0.14;
     d.icon.rotation.y = d.t * 1.9;
