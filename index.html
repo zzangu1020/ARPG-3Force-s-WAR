@@ -1690,7 +1690,7 @@ function doUltTick(){
   for(let i = 0; i < n; i++){
     const j = Math.floor(Math.random() * pool.length);
     const e = pool.splice(j, 1)[0];
-    dealDamage(e, atk * 0.3, { kb: 0.4, stagger: 0.06, kind: 'ult', ignoreGuard: true, quiet: true });
+    dealDamage(e, atk * 0.34, { kb: 0.4, stagger: 0.06, kind: 'ult', ignoreGuard: true, quiet: true });
     spawnSlash(e.x + rand(-0.5, 0.5), rand(0.5, 1.7), e.z + rand(-0.5, 0.5), Math.random() * TAU, rand(1.7, 2.7), rand(2.4, 4.2), cols[ultTickN % 4], 0.2, (Math.random() < 0.5 ? -1 : 1) * 18, 1.0);
     spawnSparks(e.x, 1.2, e.z, 3, 5, 0xff5a30, 0.35);
   }
@@ -1879,8 +1879,7 @@ function updateHero(gdt, rdt){
         if(ut >= 0.12 && !G.ult.bannerOn){ G.ult.bannerOn = true; G.ult.banner = 0; }
       } else {
         G.timeScale = 1;
-        if(!hero.ultSlammed){ hero.ultSlammed = true; AU.sfx('ultTick'); }
-        G.ult.dim = Math.max(G.ult.dimTarget, G.ult.dim - rdt * 1.2);
+        if(!hero.ultSlammed){ hero.ultSlammed = true; G.ult.dimTarget = 0.42; AU.sfx('ultTick'); }
       }
       if(G.ult.bannerOn) G.ult.banner += rdt;
       if(ut >= 0.55 && ut < 2.2){
@@ -1904,7 +1903,7 @@ function updateHero(gdt, rdt){
           const d = Math.hypot(en.x - hero.x, en.z - hero.z);
           if(d <= R + en.radius){
             const a = Math.atan2(en.x - hero.x, en.z - hero.z);
-            dealDamage(en, atk * 3.0, { kb: 6.5, stagger: 0.85, kind: 'ult', ignoreGuard: true, dirX: Math.sin(a), dirZ: Math.cos(a) });
+            dealDamage(en, atk * 3.2, { kb: 6.5, stagger: 0.85, kind: 'ult', ignoreGuard: true, dirX: Math.sin(a), dirZ: Math.cos(a) });
           }
         }
         spawnSlash(hero.x, 0.85, hero.z, 0, R * 0.85, TAU, 0xff3a2a, 0.5, 9, 1.0);
@@ -2354,8 +2353,7 @@ function dealDamage(e, amount, opts){
     if(dot > 0.25){ dmg *= 0.15; blocked = true; }
   }
   e.hp -= dmg;
-  e.flashT = blocked ? 0.05 : 0.13;
-  if(!blocked || opts.ignoreGuard) e.flashT = 0.13;
+  e.flashT = opts.quiet ? 0.045 : ((blocked && !opts.ignoreGuard) ? 0.05 : 0.13);
   const kbMul = blocked ? 0.2 : (e.type === 'boss' ? 0.12 : (e.type === 'shield' ? 0.55 : 1));
   const kb = (opts.kb || 0) * kbMul;
   let dirX = opts.dirX, dirZ = opts.dirZ;
