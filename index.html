@@ -889,7 +889,7 @@ function initThree(){
   lights.ember.position.set(14, 5, 10);
   scene.add(lights.ember);
   lights.moonBase = { color: lights.moon.color.clone(), intensity: lights.moon.intensity };
-  lights.hero = new THREE.PointLight(0xa6b8ff, 1.5, 12, 1.4);
+  lights.hero = new THREE.PointLight(0xffd2a4, 1.75, 11, 1.5);
   lights.hero.position.set(HERO_HOME.x - 2.5, 5.0, HERO_HOME.z + 3.0);
   scene.add(lights.hero);
   lights.ult = new THREE.PointLight(0xff4020, 0, 20, 1.5);
@@ -1328,73 +1328,98 @@ function buildHero(){
 
 function buildCloak(tier){
   const g = new THREE.Group();
+  function panel(m, w, len, x, z, ry, rx, yTop){
+    const p = new THREE.Mesh(geo('box', function(){ return new THREE.BoxGeometry(1, 1, 1); }), m);
+    p.scale.set(w, len, 0.045);
+    p.position.set(x, (yTop !== undefined ? yTop : -0.07) - len / 2, z);
+    p.rotation.set(rx || 0.14, ry || 0, 0);
+    g.add(p);
+    return p;
+  }
   if(tier <= 0){
-    // 누더기 망토 — short, ragged, dull
-    const m = smat(0x3b352d, { rough: 0.98, side: THREE.DoubleSide });
-    const m2 = smat(0x2b2620, { rough: 0.98, side: THREE.DoubleSide });
-    bx(g, m, 0.66, 0.6, 0.06, 0, -0.36, -0.07, 0, 0, 0.16);
-    bx(g, m, 0.22, 0.24, 0.06, -0.22, -0.78, -0.12, 0, 0.06, 0.18);
-    bx(g, m2, 0.2, 0.14, 0.06, 0.0, -0.72, -0.13, 0, 0.02, 0.16);
-    bx(g, m, 0.22, 0.28, 0.06, 0.23, -0.8, -0.12, 0, -0.06, 0.18);
-    bx(g, m2, 0.7, 0.12, 0.14, 0, 0.0, -0.04);
-    bx(g, m2, 0.5, 0.08, 0.1, 0, 0.1, -0.12, 0, 0, -0.2);
+    // 누더기 망토 — shoulder wrap + ragged hanging strips curling around the back
+    const m = smat(0x4c4439, { rough: 0.98, side: THREE.DoubleSide });
+    const m2 = smat(0x342f28, { rough: 0.98, side: THREE.DoubleSide });
+    const m3 = smat(0x27231f, { rough: 0.98, side: THREE.DoubleSide });
+    panel(m2, 0.62, 0.22, 0, -0.04, 0, 0.15, 0.06);
+    panel(m, 0.24, 0.16, -0.2, -0.02, 0.5, 0.2, 0.05);
+    panel(m, 0.24, 0.16, 0.2, -0.02, -0.5, 0.2, 0.05);
+    panel(m, 0.23, 0.52, -0.235, -0.12, 0.34, 0.13);
+    panel(m2, 0.2, 0.64, -0.08, -0.11, 0.12, 0.15);
+    panel(m, 0.21, 0.72, 0.06, -0.105, -0.08, 0.15);
+    panel(m2, 0.22, 0.46, 0.235, -0.115, -0.34, 0.13);
+    panel(m3, 0.12, 0.16, -0.24, -0.155, 0.36, 0.18, -0.62);
+    panel(m3, 0.1, 0.14, 0.075, -0.145, -0.08, 0.2, -0.86);
+    panel(m3, 0.11, 0.15, 0.24, -0.15, -0.34, 0.18, -0.56);
   } else {
-    // 수호자의 붉은 망토 — long crimson cloak, gold trim, glowing embers
+    // 수호자의 붉은 망토 — long crimson cloak wrapping around, gold trim, high collar
     const mC = smat(0x8c1a18, { rough: 0.82, em: 0x5a0808, ei: 0.95, side: THREE.DoubleSide });
-    const mD = smat(0x560f0e, { rough: 0.88, em: 0x320404, ei: 0.75, side: THREE.DoubleSide });
+    const mD = smat(0x5a100f, { rough: 0.88, em: 0x320404, ei: 0.75, side: THREE.DoubleSide });
     const mTrim = smat(0xe6b04a, { rough: 0.34, metal: 0.85, em: 0x8a5800, ei: 1.1, side: THREE.DoubleSide });
-    bx(g, mC, 0.68, 0.86, 0.055, 0, -0.47, -0.09, 0, 0, 0.15);
-    bx(g, mD, 0.24, 0.3, 0.055, -0.21, -0.99, -0.16, 0, 0.08, 0.18);
-    bx(g, mD, 0.2, 0.22, 0.055, 0.0, -0.95, -0.17, 0, 0.02, 0.16);
-    bx(g, mD, 0.24, 0.31, 0.055, 0.22, -1.0, -0.16, 0, -0.08, 0.18);
-    bx(g, mTrim, 0.7, 0.06, 0.07, 0.0, -0.07, -0.07, 0, 0, 0.15);
-    bx(g, mTrim, 0.06, 0.86, 0.07, -0.335, -0.47, -0.085, 0, 0, 0.15);
-    bx(g, mTrim, 0.06, 0.86, 0.07, 0.335, -0.47, -0.085, 0, 0, -0.15);
-    // mantle roll + high collar
-    bx(g, mTrim, 0.72, 0.08, 0.12, 0, 0.03, -0.02);
-    bx(g, mC, 0.46, 0.2, 0.09, 0, 0.12, -0.13, 0, 0, -0.14);
-    // gold clasps on the chest
-    const mCl = smat(0xe0b04a, { em: 0xbb8800, ei: 0.9, metal: 0.85, rough: 0.28 });
-    bx(g, mCl, 0.1, 0.1, 0.1, -0.28, 0.03, 0.11);
-    bx(g, mCl, 0.1, 0.1, 0.1, 0.28, 0.03, 0.11);
+    panel(mC, 0.36, 0.98, 0, -0.11, 0, 0.14);
+    panel(mC, 0.3, 0.86, -0.27, -0.075, 0.5, 0.17);
+    panel(mC, 0.3, 0.86, 0.27, -0.075, -0.5, 0.17);
+    panel(mD, 0.14, 0.2, -0.11, -0.165, 0.04, 0.2, -1.03);
+    panel(mD, 0.13, 0.16, 0.0, -0.17, 0, 0.22, -1.04);
+    panel(mD, 0.14, 0.22, 0.11, -0.165, -0.04, 0.2, -1.02);
+    panel(mD, 0.16, 0.2, -0.44, -0.075, 0.55, 0.22, -0.88);
+    panel(mD, 0.16, 0.2, 0.44, -0.075, -0.55, 0.22, -0.88);
+    panel(mTrim, 0.38, 0.05, 0, -0.19, 0, 0.18, -0.94);
+    panel(mTrim, 0.05, 0.86, -0.175, -0.12, 0, 0.16, -0.07);
+    panel(mTrim, 0.05, 0.86, 0.175, -0.12, 0, 0.16, -0.07);
+    panel(mTrim, 0.05, 0.86, -0.405, -0.07, 0.5, 0.18, -0.07);
+    panel(mTrim, 0.05, 0.86, 0.405, -0.07, -0.5, 0.18, -0.07);
+    panel(mTrim, 0.68, 0.08, 0, -0.03, 0, 0.1, 0.05);
+    panel(mC, 0.46, 0.2, 0, -0.145, 0, -0.2, 0.16);
+    // gold clasps on the chest (local z 0.325 → sits on the chest front)
+    const mCl = smat(0xe8b64e, { em: 0xc29000, ei: 1.0, metal: 0.85, rough: 0.28 });
+    for(let s = -1; s <= 1; s += 2){
+      const cl = new THREE.Mesh(geo('sph_0.05', function(){ return new THREE.SphereGeometry(0.05, 7, 5); }), mCl);
+      cl.position.set(s * 0.2, -0.045, 0.325); cl.scale.set(1.25, 0.9, 0.55); g.add(cl);
+    }
   }
   return g;
 }
 
 function buildDagger(tier){
   const g = new THREE.Group();
+  function blade(m, r, h, x, y, z, rz, zScale){
+    const c = cone(g, m, r, h, 4, x, y, z, 0, Math.PI / 4, rz || 0);
+    c.scale.z = zScale || 0.34;
+    return c;
+  }
   if(tier <= 0){
-    // 녹슨 쌍단검 — short, dull, rusted
-    const mB = smat(0x7b6a56, { rough: 0.78, metal: 0.42 });
-    const mR = smat(0x5c4430, { rough: 0.92, metal: 0.2 });
-    bx(g, mR, 0.055, 0.2, 0.055, 0, -0.09, 0);
-    bx(g, mB, 0.17, 0.04, 0.07, 0, 0.03, 0);
-    bx(g, mB, 0.085, 0.44, 0.03, 0, 0.27, 0);
-    bx(g, mB, 0.05, 0.1, 0.025, 0, 0.52, 0);
-    bx(g, mR, 0.05, 0.03, 0.03, 0, -0.21, 0);
+    // 녹슨 쌍단검 — short, dull, rusted leaf blade
+    const mB = smat(0x5e5147, { rough: 0.52, metal: 0.72 });
+    const mE = smat(0x8a7a68, { rough: 0.4, metal: 0.8 });
+    const mR = smat(0x3a2b1d, { rough: 0.9, metal: 0.1 });
+    bx(g, mR, 0.05, 0.2, 0.05, 0, -0.1, 0);
+    bx(g, mR, 0.075, 0.035, 0.065, 0, -0.215, 0);
+    bx(g, mB, 0.155, 0.036, 0.06, 0, 0.025, 0);
+    blade(mB, 0.064, 0.5, 0, 0.29, 0);
+    blade(mE, 0.02, 0.44, -0.022, 0.28, 0.012, 0, 0.52);
   } else if(tier === 1){
-    // 강철 흑요 단검 — dark obsidian steel, long, cold blue glowing edge
-    const mB = smat(0x2e3644, { rough: 0.26, metal: 0.92 });
-    const mE = smat(0x9fd6ff, { em: 0x55b6ff, ei: 1.15, rough: 0.3, metal: 0.5 });
-    const mG = smat(0x8a97ab, { rough: 0.32, metal: 0.9 });
+    // 강철 흑요 단검 — dark obsidian steel, longer, cold blue glowing edge
+    const mB = smat(0x2b3340, { rough: 0.24, metal: 0.94 });
+    const mE = smat(0xa8dcff, { em: 0x55b6ff, ei: 1.25, rough: 0.3, metal: 0.5 });
+    const mG = smat(0x8e9bb0, { rough: 0.3, metal: 0.9 });
     bx(g, smat(0x1a1c22, { rough: 0.8 }), 0.055, 0.24, 0.055, 0, -0.11, 0);
-    bx(g, mG, 0.23, 0.05, 0.08, 0, 0.04, 0);
-    bx(g, mB, 0.115, 0.64, 0.035, 0, 0.38, 0);
-    bx(g, mE, 0.036, 0.62, 0.045, 0.048, 0.38, 0);
-    bx(g, mB, 0.072, 0.15, 0.03, 0, 0.75, 0);
-    bx(g, mG, 0.06, 0.05, 0.06, 0, -0.25, 0);
+    bx(g, mG, 0.21, 0.04, 0.075, 0, 0.035, 0);
+    bx(g, mG, 0.07, 0.06, 0.06, 0, -0.245, 0);
+    blade(mB, 0.082, 0.72, 0, 0.41, 0);
+    blade(mE, 0.032, 0.68, 0.036, 0.4, 0.008, 0, 0.5);
   } else {
     // 혈빛 성물 단검 — curved crimson relic blade w/ aura
-    const mB = smat(0x7d1418, { rough: 0.3, metal: 0.78, em: 0xd01010, ei: 0.95 });
-    const mE = smat(0xffb08a, { em: 0xff4a2a, ei: 1.6, rough: 0.3, metal: 0.3 });
-    const mG = smat(0xe0b04a, { rough: 0.3, metal: 0.9, em: 0x7a4a00, ei: 0.75 });
+    const mB = smat(0x7d1418, { rough: 0.28, metal: 0.78, em: 0xd01010, ei: 1.0 });
+    const mE = smat(0xffb08a, { em: 0xff4a2a, ei: 1.7, rough: 0.3, metal: 0.3 });
+    const mG = smat(0xe6b44c, { rough: 0.28, metal: 0.9, em: 0x7a4a00, ei: 0.8 });
     bx(g, smat(0x2c0b0d, { rough: 0.7 }), 0.06, 0.28, 0.06, 0, -0.13, 0);
-    bx(g, mG, 0.31, 0.06, 0.1, 0, 0.05, 0);
-    bx(g, mB, 0.14, 0.52, 0.04, 0.04, 0.34, 0, 0, 0.09);
-    bx(g, mB, 0.13, 0.44, 0.04, -0.05, 0.75, 0, 0, -0.3);
-    bx(g, mE, 0.04, 0.5, 0.05, 0.116, 0.34, 0, 0, 0.09);
-    bx(g, mE, 0.04, 0.42, 0.05, 0.008, 0.75, 0, 0, -0.3);
-    bx(g, mG, 0.07, 0.08, 0.07, 0, -0.29, 0);
+    bx(g, mG, 0.26, 0.05, 0.09, 0, 0.045, 0);
+    bx(g, mG, 0.08, 0.08, 0.075, 0, -0.29, 0);
+    blade(mB, 0.085, 0.56, 0.035, 0.33, 0, 0.1);
+    blade(mB, 0.072, 0.5, -0.035, 0.75, 0, -0.34);
+    blade(mE, 0.035, 0.5, 0.085, 0.33, 0.012, 0.1, 0.5);
+    blade(mE, 0.032, 0.46, 0.006, 0.76, 0.012, -0.34, 0.5);
     const aura = new THREE.Mesh(geo('plane1x1', function(){ return new THREE.PlaneGeometry(1, 1); }), bmat(0xff3a20, { add: true, op: 0.32, side: THREE.DoubleSide }));
     aura.scale.set(0.5, 1.35, 1); aura.position.set(0, 0.5, 0); g.add(aura);
     g.userData.aura = aura;
@@ -1417,14 +1442,14 @@ const HERO_MODEL = { loading: false, ready: false, error: '', tris: 0, mat: null
 const HERO_PAL = (function(){
   function c(h){ return new THREE.Color(h).convertSRGBToLinear(); }
   return {
-    sole: c(0x0d0b0a), boot: c(0x1d1713), bootCuff: c(0x342619),
-    pants: c(0x1d1b1c), pantsHi: c(0x2b292a),
-    belt: c(0x3a281b), buckle: c(0xa88440), pouch: c(0x33241a),
-    tunic: c(0x432a1a), tunicDark: c(0x261710), tunicHi: c(0x5a3a24),
-    shawl: c(0x534e47), shawlDark: c(0x35322e), hood: c(0x47423c), hoodRim: c(0x5a544b), hoodIn: c(0x151312),
-    skin: c(0xb88b6c), skinShadow: c(0x7a5946), eye: c(0x100c0a),
-    sleeve: c(0x2f2a26), bracer: c(0x4d3523), bracerStrap: c(0x291b12), hand: c(0x9c7057),
-    rim: c(0x86a8e8)
+    sole: c(0x0d0b0a), boot: c(0x2b211a), bootCuff: c(0x423120),
+    pants: c(0x272324), pantsHi: c(0x38332f),
+    belt: c(0x4b3322), buckle: c(0xb58d45), pouch: c(0x44321f),
+    tunic: c(0x5c3b24), tunicDark: c(0x34200f), tunicHi: c(0x7a5030),
+    shawl: c(0x686158), shawlDark: c(0x45413b), hood: c(0x5d574e), hoodRim: c(0x716a5f), hoodIn: c(0x1c1917),
+    skin: c(0xc9977a), skinShadow: c(0x8e6952), eye: c(0x120e0b),
+    sleeve: c(0x3c3530), bracer: c(0x60422b), bracerStrap: c(0x34231a), hand: c(0xab7d60),
+    rim: c(0xa6b8d8)
   };
 })();
 
@@ -1473,7 +1498,7 @@ function paintHeroGeometry(geom){
     } else {
       T.copy(P.hood).lerp(P.hoodRim, clamp((y - 1.64) / 0.13, 0, 1) * (z > 0.02 ? 0.65 : 0.18));
       if(z < -0.03) T.lerp(P.shawlDark, 0.55);
-      if(z > 0.085 && ax < 0.135 && y > 1.55 && y < 1.73) T.lerp(P.hoodIn, 0.45 * sstep(0.085, 0.15, z));
+      if(z > 0.09 && ax < 0.11 && y > 1.56 && y < 1.72) T.lerp(P.hoodIn, 0.30 * sstep(0.09, 0.15, z));
       if(n2 > 0.7) T.lerp(P.shawlDark, 0.22);
     }
     // ---- arms (A-pose: hands out at |x| ≈ .50-.586, y ≈ .83-1.02) ----
@@ -1490,14 +1515,13 @@ function paintHeroGeometry(geom){
       }
     }
     // ---- face opening & subtle features ----
-    if(y > 1.575 && y < 1.728 && ax < 0.084 && z > 0.116){
-      const ex = 1 - clamp(ax / 0.084, 0, 1);
-      const ey = clamp((y - 1.575) / 0.03, 0, 1) * clamp((1.728 - y) / 0.045, 0, 1);
-      const edge = clamp(Math.min(1, ex * 2.6) * ey, 0, 1);
-      T.copy(P.skinShadow).lerp(P.skin, edge * (0.72 + 0.28 * n));
-      if(y > 1.678) T.lerp(P.skinShadow, 0.5);                // brow shadow
-      if(y > 1.647 && y < 1.667 && ax > 0.018 && ax < 0.044 && z > 0.136) T.copy(P.eye);
-      if(y > 1.611 && y < 1.62 && ax < 0.026 && z > 0.138) T.lerp(P.skinShadow, 0.85);
+    if(y > 1.585 && y < 1.716 && ax < 0.068 && z > 0.128){
+      const ex = 1 - clamp(ax / 0.068, 0, 1);
+      const ey = clamp((y - 1.585) / 0.02, 0, 1) * clamp((1.716 - y) / 0.032, 0, 1);
+      const edge = clamp(Math.min(1, ex * 2.5) * ey, 0, 1);
+      T.copy(P.skinShadow).lerp(P.skin, edge * (0.86 + 0.14 * n));
+      if(y > 1.675) T.lerp(P.skinShadow, 0.35);               // brow shadow
+      if(y > 1.646 && y < 1.664 && ax > 0.016 && ax < 0.036 && z > 0.142) T.copy(P.eye);
     }
     const k = (0.84 + 0.30 * n + 0.06 * (n2 - 0.5)) * (0.88 + 0.12 * clamp(y / 0.4, 0, 1));
     col[i * 3] = Math.min(1, T.r * k);
@@ -1511,13 +1535,13 @@ function makeHeroMaterial(){
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.87, metalness: 0.10, vertexColors: true });
   m.onBeforeCompile = function(shader){
     shader.uniforms.uRimColor = { value: HERO_PAL.rim.clone() };
-    shader.uniforms.uRimPow = { value: 2.35 };
-    shader.uniforms.uRimStr = { value: 1.2 };
+    shader.uniforms.uRimPow = { value: 1.9 };
+    shader.uniforms.uRimStr = { value: 0.6 };
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>',
       '#include <common>\nuniform vec3 uRimColor;\nuniform float uRimPow;\nuniform float uRimStr;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <output_fragment>',
       'float heroRim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), uRimPow);\n' +
-      'outgoingLight += uRimColor * heroRim * uRimStr * (0.38 + 0.62 * clamp(normal.y * 0.5 + 0.5, 0.0, 1.0));\n' +
+      'outgoingLight += uRimColor * heroRim * uRimStr * (0.30 + 0.45 * clamp(normal.y, 0.0, 1.0) + 0.25 * clamp(normal.y * 0.5 + 0.5, 0.0, 1.0));\n' +
       '#include <output_fragment>');
   };
   m.customProgramCacheKey = function(){ return 'heroRimV1'; };
@@ -1642,25 +1666,45 @@ function buildKnightModel(type, variant){
   holder.scale.setScalar(scale);
   holder.rotation.y = faceO;
 
+  // ---- smaller helm (heroic proportion instead of chibi) ----
+  const HS = type === 'boss' ? 0.86 : 0.82;
+  const NECK_Y = 1.2414;
+  const headMeshNode = clone.getObjectByName('Knight_Head');
+  const helmNode = clone.getObjectByName('Knight_Helmet');
+  if(headMeshNode && headMeshNode.parent){
+    const hp = new THREE.Group(); hp.position.set(0, NECK_Y, 0); hp.scale.setScalar(HS);
+    headMeshNode.parent.add(hp);
+    hp.add(headMeshNode);
+    headMeshNode.position.set(0, -NECK_Y, 0);
+  }
+  if(helmNode && helmNode.parent){
+    const hg = new THREE.Group(); hg.scale.setScalar(HS);
+    helmNode.parent.add(hg);
+    hg.add(helmNode);
+    helmNode.position.set(0, 0, 0); helmNode.rotation.set(0, 0, 0); helmNode.scale.set(1, 1, 1);
+  }
+
   // ---- per-type materials (atlas texture × tint) ----
   let srcMat = null;
   clone.traverse(function(o){ if(o.isMesh && !srcMat && o.material) srcMat = o.material; });
-  let bodyTint = 0xcfd4de, bodyEm = 0x000000, bodyEI = 0;
-  if(type === 'shield') bodyTint = 0xc8d2e2;
-  else if(type === 'boss') bodyTint = 0xa9a199;
+  let bodyTint = 0x8e96a4, bodyEm = 0x000000, bodyEI = 0;
+  if(type === 'shield') bodyTint = 0x95a0b2;
+  else if(type === 'boss') bodyTint = 0x7d7770;
   const bodyM = knightMakeMat(srcMat, bodyTint, bodyEm, bodyEI);
+  const faceM = knightMakeMat(srcMat, 0x2f3038, 0x000000, 0);          // helm 속 그늘진 얼굴
   const swordM = type === 'boss'
-    ? knightMakeMat(srcMat, 0xffd25a, 0x7a4a00, 0.8)       // 황금 대검
-    : knightMakeMat(srcMat, 0xe8eef8, 0x22385a, 0.34);      // 차가운 강철
-  const shieldM = knightMakeMat(srcMat, 0xe2e9f5, 0x2e4f96, 0.5);
-  const capeM = knightMakeMat(srcMat, 0xcf1c1c, 0x3c0606, 0.65);
-  const helmM = knightMakeMat(srcMat, 0xffd070, 0x6a4200, 0.55);
+    ? knightMakeMat(srcMat, 0xffd25a, 0x7a4a00, 0.85)      // 황금 대검
+    : knightMakeMat(srcMat, 0xb9c4d6, 0x1e3252, 0.4);       // 차가운 강철
+  const shieldM = knightMakeMat(srcMat, 0xaebace, 0x2e4f96, 0.65);
+  const capeM = knightMakeMat(srcMat, 0xcf1c1c, 0x3c0606, 0.7);
+  const helmM = knightMakeMat(srcMat, 0xffd070, 0x6a4200, 0.6);
   const mats = [];
   clone.traverse(function(o){
     if(!o.isMesh) return;
     const nm = o.name || '';
     let m = bodyM;
-    if(nm === 'Knight_Cape') m = capeM;
+    if(nm === 'Knight_Head') m = faceM;
+    else if(nm === 'Knight_Cape') m = capeM;
     else if(nm === '1H_Sword' || nm === '2H_Sword' || nm === '1H_Sword_Offhand') m = swordM;
     else if(nm.indexOf('_Shield') >= 0) m = shieldM;
     else if(type === 'boss' && nm === 'Knight_Helmet') m = helmM;
@@ -1669,6 +1713,22 @@ function buildKnightModel(type, variant){
     if(mats.indexOf(m) < 0) mats.push(m);
   });
   P.mats = mats;
+
+  // ---- glowing red eyes inside the helm shadow (follow the head bone) ----
+  const hb0 = clone.getObjectByName('head');
+  if(hb0){
+    const eyeM = new THREE.MeshBasicMaterial({ color: cLin(0xff3e22), fog: false });
+    for(let s = -1; s <= 1; s += 2){
+      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.024, 0.02), eyeM);
+      eye.position.set(s * 0.088, (1.79 - NECK_Y) * HS, 0.415);
+      eye.rotation.z = -s * 0.24;
+      hb0.add(eye);
+      const eyeGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.07), bmat(0xff3a22, { add: true, op: 0.5, side: THREE.DoubleSide }));
+      eyeGlow.position.set(s * 0.088, (1.79 - NECK_Y) * HS, 0.418);
+      eyeGlow.rotation.z = -s * 0.24;
+      hb0.add(eyeGlow);
+    }
+  }
   if(type === 'shield'){ P.shieldM = shieldM; P.shieldGlow = shieldM; P.shield = objs['Rectangle_Shield'] || null; }
 
   // ---- patrol spear variant: attach a spear to the right hand slot ----
@@ -1693,14 +1753,14 @@ function buildKnightModel(type, variant){
     if(hb){
       const hornM = knightMakeMat(srcMat, 0xffc850, 0x6a3a00, 0.85);
       for(let s = -1; s <= 1; s += 2){
-        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.52, 6), hornM);
-        horn.position.set(s * 0.19, 0.22, -0.02);
-        horn.rotation.z = -s * 0.78;
-        horn.rotation.x = -0.35;
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.5, 6), hornM);
+        horn.position.set(s * 0.28, 0.72, 0.0);
+        horn.rotation.z = -s * 0.62;
+        horn.rotation.x = -0.18;
         hb.add(horn);
       }
-      const crown = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.032, 5, 10), hornM);
-      crown.position.set(0, 0.12, 0);
+      const crown = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.026, 5, 10), hornM);
+      crown.position.set(0, 0.66, 0);
       crown.rotation.x = Math.PI / 2;
       hb.add(crown);
       mats.push(hornM);
