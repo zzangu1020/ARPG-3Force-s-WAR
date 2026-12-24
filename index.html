@@ -1535,8 +1535,8 @@ function makeHeroMaterial(){
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.87, metalness: 0.10, vertexColors: true });
   m.onBeforeCompile = function(shader){
     shader.uniforms.uRimColor = { value: HERO_PAL.rim.clone() };
-    shader.uniforms.uRimPow = { value: 1.9 };
-    shader.uniforms.uRimStr = { value: 0.6 };
+    shader.uniforms.uRimPow = { value: 1.55 };
+    shader.uniforms.uRimStr = { value: 0.45 };
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>',
       '#include <common>\nuniform vec3 uRimColor;\nuniform float uRimPow;\nuniform float uRimStr;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <output_fragment>',
@@ -1719,13 +1719,13 @@ function buildKnightModel(type, variant){
   if(hb0){
     const eyeM = new THREE.MeshBasicMaterial({ color: cLin(0xff3e22), fog: false });
     for(let s = -1; s <= 1; s += 2){
-      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.024, 0.02), eyeM);
-      eye.position.set(s * 0.088, (1.79 - NECK_Y) * HS, 0.415);
-      eye.rotation.z = -s * 0.24;
+      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.026, 0.07), eyeM);
+      eye.position.set(s * 0.2, 0.335, 0.455);
+      eye.rotation.z = -s * 0.2;
       hb0.add(eye);
-      const eyeGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.07), bmat(0xff3a22, { add: true, op: 0.5, side: THREE.DoubleSide }));
-      eyeGlow.position.set(s * 0.088, (1.79 - NECK_Y) * HS, 0.418);
-      eyeGlow.rotation.z = -s * 0.24;
+      const eyeGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.08), bmat(0xff3a22, { add: true, op: 0.5, side: THREE.DoubleSide }));
+      eyeGlow.position.set(s * 0.2, 0.335, 0.5);
+      eyeGlow.rotation.z = -s * 0.2;
       hb0.add(eyeGlow);
     }
   }
