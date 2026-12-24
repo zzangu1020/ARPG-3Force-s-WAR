@@ -1326,52 +1326,63 @@ function buildHero(){
   loadHeroModel();
 }
 
+function makeCloakMesh(o){
+  const cols = o.cols || 8, rows = o.rows || 8;
+  const pos = [], idx = [];
+  for(let r = 0; r <= rows; r++){
+    const v = r / rows;
+    const half = lerp(o.wTop, o.wBot, v * v * (0.6 + 0.4 * v)) / 2;
+    for(let c = 0; c <= cols; c++){
+      const u = c / cols, xn = u * 2 - 1;
+      let x = xn * half;
+      let yy = -v * o.len;
+      if(o.ragged && r === rows){
+        const h = heroHash(c * 3.3 + (o.seed || 1), 1.7, 2.1);
+        yy -= 0.03 + 0.11 * h + ((c % 2 === 0) ? 0.05 : -0.035);
+        x *= 0.93;
+      }
+      const z = (o.zBack || -0.08) + (o.wrap || 0.4) * xn * xn * (0.35 + 0.65 * v) - (o.flare || 0.16) * v * v + (o.ripple || 0.025) * Math.sin(x * 21 + v * 5.2 + (o.seed || 0)) * (0.2 + v);
+      pos.push(x, yy, z);
+    }
+  }
+  for(let r = 0; r < rows; r++) for(let c = 0; c < cols; c++){
+    const a = r * (cols + 1) + c, b = a + 1, d = a + cols + 1, e = d + 1;
+    idx.push(a, d, b, b, d, e);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return new THREE.Mesh(g, o.mat);
+}
+
 function buildCloak(tier){
   const g = new THREE.Group();
-  function panel(m, w, len, x, z, ry, rx, yTop){
-    const p = new THREE.Mesh(geo('box', function(){ return new THREE.BoxGeometry(1, 1, 1); }), m);
-    p.scale.set(w, len, 0.045);
-    p.position.set(x, (yTop !== undefined ? yTop : -0.07) - len / 2, z);
-    p.rotation.set(rx || 0.14, ry || 0, 0);
-    g.add(p);
-    return p;
-  }
   if(tier <= 0){
-    // 누더기 망토 — shoulder wrap + ragged hanging strips curling around the back
-    const m = smat(0x443d34, { rough: 0.98, side: THREE.DoubleSide });
-    const m2 = smat(0x322d27, { rough: 0.98, side: THREE.DoubleSide });
-    const m3 = smat(0x26221e, { rough: 0.98, side: THREE.DoubleSide });
-    // 드리운 어깨 망토 + 등 뒤로 짧게 흘러내리는 누더기 자락 (개념화의 낡은 숄)
-    panel(m2, 0.44, 0.2, 0, -0.035, 0, 0.16, 0.03);
-    panel(m, 0.18, 0.13, -0.19, -0.025, 0.62, 0.22, 0.03);
-    panel(m, 0.18, 0.13, 0.19, -0.025, -0.62, 0.22, 0.03);
-    panel(m, 0.15, 0.36, -0.155, -0.092, 0.2, 0.1);
-    panel(m2, 0.16, 0.5, -0.035, -0.086, 0.05, 0.11);
-    panel(m, 0.16, 0.42, 0.095, -0.086, -0.08, 0.11);
-    panel(m2, 0.13, 0.32, 0.205, -0.092, -0.22, 0.1);
-    panel(m3, 0.1, 0.13, -0.16, -0.11, 0.2, 0.17, -0.44);
-    panel(m3, 0.09, 0.14, -0.02, -0.105, 0.05, 0.18, -0.61);
-    panel(m3, 0.08, 0.12, 0.1, -0.105, -0.08, 0.18, -0.51);
+    // 누더기 망토 — 어깨를 덮는 짧은 숄 + 등 뒤로 흘러내리는 누더기 자락
+    const m = smat(0x433c34, { rough: 0.98, side: THREE.DoubleSide });
+    const m2 = smat(0x2f2b26, { rough: 0.98, side: THREE.DoubleSide });
+    g.add(makeCloakMesh({ mat: m, cols: 8, rows: 6, wTop: 0.44, wBot: 0.62, len: 0.64, zBack: -0.062, wrap: 0.42, flare: 0.10, ripple: 0.022, ragged: true, seed: 2 }));
+    // shoulder mantle roll + collar
+    const roll = new THREE.Mesh(geo('cloak_roll0', function(){ return new THREE.TorusGeometry(0.25, 0.055, 6, 12, Math.PI); }), m2);
+    roll.rotation.set(Math.PI / 2, 0, 0); roll.scale.set(1, 0.72, 1); roll.position.set(0, 0.02, -0.03);
+    g.add(roll);
+    bx(g, m2, 0.42, 0.12, 0.1, 0, 0.08, -0.1, 0, 0, -0.25);
   } else {
-    // 수호자의 붉은 망토 — long crimson cloak wrapping around, gold trim, high collar
-    const mC = smat(0x8c1a18, { rough: 0.82, em: 0x5a0808, ei: 0.95, side: THREE.DoubleSide });
-    const mD = smat(0x5a100f, { rough: 0.88, em: 0x320404, ei: 0.75, side: THREE.DoubleSide });
-    const mTrim = smat(0xe6b04a, { rough: 0.34, metal: 0.85, em: 0x8a5800, ei: 1.1, side: THREE.DoubleSide });
-    panel(mC, 0.36, 0.98, 0, -0.11, 0, 0.14);
-    panel(mC, 0.3, 0.86, -0.27, -0.075, 0.5, 0.17);
-    panel(mC, 0.3, 0.86, 0.27, -0.075, -0.5, 0.17);
-    panel(mD, 0.14, 0.2, -0.11, -0.165, 0.04, 0.2, -1.03);
-    panel(mD, 0.13, 0.16, 0.0, -0.17, 0, 0.22, -1.04);
-    panel(mD, 0.14, 0.22, 0.11, -0.165, -0.04, 0.2, -1.02);
-    panel(mD, 0.16, 0.2, -0.44, -0.075, 0.55, 0.22, -0.88);
-    panel(mD, 0.16, 0.2, 0.44, -0.075, -0.55, 0.22, -0.88);
-    panel(mTrim, 0.38, 0.05, 0, -0.19, 0, 0.18, -0.94);
-    panel(mTrim, 0.05, 0.86, -0.175, -0.12, 0, 0.16, -0.07);
-    panel(mTrim, 0.05, 0.86, 0.175, -0.12, 0, 0.16, -0.07);
-    panel(mTrim, 0.05, 0.86, -0.405, -0.07, 0.5, 0.18, -0.07);
-    panel(mTrim, 0.05, 0.86, 0.405, -0.07, -0.5, 0.18, -0.07);
-    panel(mTrim, 0.68, 0.08, 0, -0.03, 0, 0.1, 0.05);
-    panel(mC, 0.46, 0.2, 0, -0.145, 0, -0.2, 0.16);
+    // 수호자의 붉은 망토 — 금테 두른 붉은 긴 망토(발광) + 하이칼라 + 가슴 금장식
+    const mC = smat(0x8c1a18, { rough: 0.8, em: 0x5a0808, ei: 1.0, side: THREE.DoubleSide });
+    const mTrim = smat(0xe6b04a, { rough: 0.34, metal: 0.85, em: 0x8a5800, ei: 1.15, side: THREE.DoubleSide });
+    const mDark = smat(0x5a100f, { rough: 0.88, em: 0x320404, ei: 0.8, side: THREE.DoubleSide });
+    // gold border layer (slightly larger, sits behind) + crimson cloth in front
+    g.add(makeCloakMesh({ mat: mTrim, cols: 10, rows: 10, wTop: 0.56, wBot: 0.96, len: 1.24, zBack: -0.098, wrap: 0.56, flare: 0.22, ripple: 0.016, ragged: true, seed: 5 }));
+    g.add(makeCloakMesh({ mat: mC, cols: 10, rows: 10, wTop: 0.5, wBot: 0.86, len: 1.17, zBack: -0.112, wrap: 0.52, flare: 0.2, ripple: 0.034, ragged: true, seed: 3 }));
+    // high collar
+    bx(g, mDark, 0.46, 0.2, 0.1, 0, 0.14, -0.1, 0, 0, -0.22);
+    bx(g, mTrim, 0.48, 0.035, 0.115, 0, 0.235, -0.115, 0, 0, -0.22);
+    // shoulder mantle roll
+    const roll = new THREE.Mesh(geo('cloak_roll1', function(){ return new THREE.TorusGeometry(0.27, 0.045, 6, 12, Math.PI); }), mTrim);
+    roll.rotation.set(Math.PI / 2, 0, 0); roll.scale.set(1, 0.72, 1); roll.position.set(0, 0.035, -0.03);
+    g.add(roll);
     // gold clasps on the chest (local z 0.325 → sits on the chest front)
     const mCl = smat(0xe8b64e, { em: 0xc29000, ei: 1.0, metal: 0.85, rough: 0.28 });
     for(let s = -1; s <= 1; s += 2){
