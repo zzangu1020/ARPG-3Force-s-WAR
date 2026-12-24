@@ -1678,7 +1678,7 @@ function buildKnightModel(type, variant){
   holder.rotation.y = faceO;
 
   // ---- smaller helm (heroic proportion instead of chibi) ----
-  const HS = type === 'boss' ? 0.86 : 0.82;
+  const HS = type === 'boss' ? 0.78 : 0.70;
   const NECK_Y = 1.2414;
   const headMeshNode = clone.getObjectByName('Knight_Head');
   const helmNode = clone.getObjectByName('Knight_Helmet');
@@ -1740,14 +1740,15 @@ function buildKnightModel(type, variant){
   // ---- glowing red eyes inside the helm shadow (follow the head bone) ----
   const hb0 = clone.getObjectByName('head');
   if(hb0){
+    const ek = HS / 0.82;   // measured on the 0.82 head scale
     const eyeM = new THREE.MeshBasicMaterial({ color: cLin(0xff3e22), fog: false });
     for(let s = -1; s <= 1; s += 2){
-      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.02, 0.06), eyeM);
-      eye.position.set(s * 0.17, 0.335, 0.45);
+      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.052 * ek, 0.02 * ek, 0.06), eyeM);
+      eye.position.set(s * 0.17 * ek, 0.335 * ek, 0.45 * ek);
       eye.rotation.z = -s * 0.26;
       hb0.add(eye);
-      const eyeGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.055), bmat(0xff3a22, { add: true, op: 0.4, side: THREE.DoubleSide }));
-      eyeGlow.position.set(s * 0.17, 0.335, 0.492);
+      const eyeGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.13 * ek, 0.055 * ek), bmat(0xff3a22, { add: true, op: 0.4, side: THREE.DoubleSide }));
+      eyeGlow.position.set(s * 0.17 * ek, 0.335 * ek, 0.492 * ek);
       eyeGlow.rotation.z = -s * 0.26;
       hb0.add(eyeGlow);
     }
@@ -1775,15 +1776,16 @@ function buildKnightModel(type, variant){
     const hb = clone.getObjectByName('head');
     if(hb){
       const hornM = knightMakeMat(srcMat, 0xffc850, 0x6a3a00, 0.85);
+      const hk = HS / 0.86;   // horn coords measured on the 0.86 head scale
       for(let s = -1; s <= 1; s += 2){
-        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.5, 6), hornM);
-        horn.position.set(s * 0.28, 0.72, 0.0);
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.06 * hk, 0.5 * hk, 6), hornM);
+        horn.position.set(s * 0.28 * hk, 0.72 * hk, 0.0);
         horn.rotation.z = -s * 0.62;
         horn.rotation.x = -0.18;
         hb.add(horn);
       }
-      const crown = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.026, 5, 10), hornM);
-      crown.position.set(0, 0.66, 0);
+      const crown = new THREE.Mesh(new THREE.TorusGeometry(0.155 * hk, 0.026 * hk, 5, 10), hornM);
+      crown.position.set(0, 0.66 * hk, 0);
       crown.rotation.x = Math.PI / 2;
       hb.add(crown);
       mats.push(hornM);
@@ -2532,8 +2534,8 @@ function poseHero(gdt, rdt){
     const gm = HERO_MODEL.mat;
     if(hero.dead){ gm.emissive.setHex(0x000000); gm.emissiveIntensity = 0; }
     else if(hero.hurtT > 0){
-      gm.emissive.setHex(0xff2a18).convertSRGBToLinear();
-      gm.emissiveIntensity = 0.62 * clamp(hero.hurtT / 0.55, 0, 1);
+      gm.emissive.setHex(0xff4a2a).convertSRGBToLinear();
+      gm.emissiveIntensity = 0.42 * clamp(hero.hurtT / 0.55, 0, 1);
     } else if(hero.state === 'ult'){
       gm.emissive.setHex(0xff3a1a).convertSRGBToLinear();
       gm.emissiveIntensity = 0.28 + 0.18 * Math.sin(t * 30);
