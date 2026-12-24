@@ -1346,6 +1346,7 @@ function makeCloakMesh(o){
     }
   }
   for(let r = 0; r < rows; r++) for(let c = 0; c < cols; c++){
+    if(o.border && !(r === rows - 1 || c === 0 || c === cols - 1)) continue;   // 테두리 띠만 남김
     const a = r * (cols + 1) + c, b = a + 1, d = a + cols + 1, e = d + 1;
     idx.push(a, d, b, b, d, e);
   }
@@ -1373,7 +1374,7 @@ function buildCloak(tier){
     const mTrim = smat(0xc79a3c, { rough: 0.38, metal: 0.8, em: 0x5a3a00, ei: 0.75, side: THREE.DoubleSide });
     const mDark = smat(0x5a100f, { rough: 0.88, em: 0x320404, ei: 0.8, side: THREE.DoubleSide });
     // gold border layer (same drape, slightly larger & 2cm behind) + crimson cloth in front
-    g.add(makeCloakMesh({ mat: mTrim, cols: 10, rows: 10, wTop: 0.58, wBot: 0.98, len: 1.24, zBack: -0.05, wrap: 0.25, flare: 0.17, ripple: 0.024, ragged: true, seed: 3 }));
+    g.add(makeCloakMesh({ mat: mTrim, cols: 10, rows: 10, wTop: 0.58, wBot: 0.98, len: 1.24, zBack: -0.05, wrap: 0.25, flare: 0.17, ripple: 0.024, ragged: true, seed: 3, border: true }));
     g.add(makeCloakMesh({ mat: mC, cols: 10, rows: 10, wTop: 0.52, wBot: 0.88, len: 1.17, zBack: -0.072, wrap: 0.25, flare: 0.17, ripple: 0.024, ragged: true, seed: 3 }));
     // modest high collar (stays below the head)
     bx(g, mDark, 0.42, 0.12, 0.09, 0, 0.07, -0.075, 0, 0, -0.28);
