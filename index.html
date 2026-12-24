@@ -352,6 +352,8 @@ body:not(.touch) #joyBase{ display:none; }
   </div>
 </div>
 <script src="three.min.js"></script>
+<script src="GLTFLoader.js"></script>
+<script src="SkeletonUtils.js"></script>
 <script>
 /* =========================================================================
    잿빛 단죄 — 도적 : 첫 복수의 밤  (ARPG Demo v1.0)
@@ -1310,9 +1312,18 @@ function buildHero(){
   H.legR = makeLeg(1);
   H.legL = makeLeg(-1);
 
+  // ---- v1.1: real .glb hero holder + hand mounts (procedural body = fallback) ----
+  H.legacyParts = body.children.filter(function(c){ return c !== H.cloak; });
+  const glbHolder = new THREE.Group(); body.add(glbHolder); H.glbHolder = glbHolder;
+  H.glbLoaded = false; H.glbModel = null;
+  H.glbMountR = new THREE.Group(); H.glbMountR.position.set(0.566, 0.90, 0.142); H.glbMountR.rotation.set(1.86, 0.0, -0.48);
+  H.glbMountL = new THREE.Group(); H.glbMountL.position.set(-0.566, 0.90, 0.142); H.glbMountL.rotation.set(1.86, 0.0, 0.48);
+  glbHolder.add(H.glbMountR); glbHolder.add(H.glbMountL);
+
   H.daggers = {};
   H.weaponLight = null;
   H.baseMats = [];
+  loadHeroModel();
 }
 
 function buildCloak(tier){
@@ -1329,9 +1340,9 @@ function buildCloak(tier){
     bx(g, m2, 0.5, 0.08, 0.1, 0, 0.1, -0.12, 0, 0, -0.2);
   } else {
     // 수호자의 붉은 망토 — long crimson cloak, gold trim, glowing embers
-    const mC = smat(0x7c1818, { rough: 0.85, em: 0x3a0606, ei: 0.6, side: THREE.DoubleSide });
-    const mD = smat(0x4d0e0e, { rough: 0.9, em: 0x240303, ei: 0.5, side: THREE.DoubleSide });
-    const mTrim = smat(0xd9a441, { rough: 0.38, metal: 0.85, em: 0x6a4200, ei: 0.7, side: THREE.DoubleSide });
+    const mC = smat(0x8c1a18, { rough: 0.82, em: 0x5a0808, ei: 0.95, side: THREE.DoubleSide });
+    const mD = smat(0x560f0e, { rough: 0.88, em: 0x320404, ei: 0.75, side: THREE.DoubleSide });
+    const mTrim = smat(0xe6b04a, { rough: 0.34, metal: 0.85, em: 0x8a5800, ei: 1.1, side: THREE.DoubleSide });
     bx(g, mC, 0.68, 0.86, 0.055, 0, -0.47, -0.09, 0, 0, 0.15);
     bx(g, mD, 0.24, 0.3, 0.055, -0.21, -0.99, -0.16, 0, 0.08, 0.18);
     bx(g, mD, 0.2, 0.22, 0.055, 0.0, -0.95, -0.17, 0, 0.02, 0.16);
@@ -1389,6 +1400,347 @@ function buildDagger(tier){
     g.userData.aura = aura;
   }
   return g;
+}
+
+/* =========================================================================
+   02b_models.js : v1.1 real .glb assets
+     · hero_ranger.glb  — static sculpt → PBR + height/region vertex colors + moon rim
+     · knight.glb       — KayKit Adventurers Knight (CC0, Kay Lousberg) → 성기사단
+   ========================================================================= */
+const ASSETS = { hero: 'assets/hero_ranger.glb', knight: 'assets/knight.glb' };
+
+/* =========================================================================
+   HERO — real .glb (ShadowboundRanger)
+   ========================================================================= */
+const HERO_MODEL = { loading: false, ready: false, error: '', tris: 0, mat: null, mesh: null };
+
+const HERO_PAL = (function(){
+  function c(h){ return new THREE.Color(h).convertSRGBToLinear(); }
+  return {
+    sole: c(0x0d0b0a), boot: c(0x1d1713), bootCuff: c(0x342619),
+    pants: c(0x1d1b1c), pantsHi: c(0x2b292a),
+    belt: c(0x3a281b), buckle: c(0xa88440), pouch: c(0x33241a),
+    tunic: c(0x432a1a), tunicDark: c(0x261710), tunicHi: c(0x5a3a24),
+    shawl: c(0x534e47), shawlDark: c(0x35322e), hood: c(0x47423c), hoodRim: c(0x5a544b), hoodIn: c(0x151312),
+    skin: c(0xb88b6c), skinShadow: c(0x7a5946), eye: c(0x100c0a),
+    sleeve: c(0x2f2a26), bracer: c(0x4d3523), bracerStrap: c(0x291b12), hand: c(0x9c7057),
+    rim: c(0x86a8e8)
+  };
+})();
+
+function heroHash(x, y, z){
+  const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+function paintHeroGeometry(geom){
+  const pos = geom.attributes.position;
+  const col = new Float32Array(pos.count * 3);
+  const P = HERO_PAL;
+  const T = new THREE.Color();
+  function sstep(a, b, v){ const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+  for(let i = 0; i < pos.count; i++){
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), ax = Math.abs(x);
+    const n = heroHash(x * 1.7, y * 1.7, z * 1.7);
+    const n2 = heroHash(y * 3.1 + 1.3, x * 2.3, z * 1.1);
+    // ---- base layers by height ----
+    const mantleY = 1.455 - 0.085 * clamp((ax - 0.17) / 0.12, 0, 1);
+    if(y < 0.405){
+      if(y < 0.048) T.copy(P.sole);
+      else {
+        T.copy(P.boot);
+        if(y > 0.33) T.lerp(P.bootCuff, clamp((y - 0.33) / 0.075, 0, 1));
+        if(z > 0.03 && y > 0.07 && y < 0.33 && Math.abs(Math.sin(y * 150 + x * 75)) > 0.88) T.lerp(P.bootCuff, 0.42); // laces
+      }
+    } else if(y < 0.995){
+      T.copy(P.pants).lerp(P.pantsHi, 0.2 + 0.45 * n);
+      if((y * 26) % 1 > 0.86) T.lerp(P.pants, 0.12); // thigh/knee folds
+    } else if(y < 1.075){
+      T.copy(P.belt);
+      if(z > 0.146 && ax < 0.075 && y > 1.004 && y < 1.06) T.copy(P.buckle);
+      else if(ax > 0.165 && ax < 0.245 && z > -0.01 && z < 0.15) T.copy(P.pouch).lerp(P.belt, 0.25); // belt pouches
+      else if(y < 1.012 || y > 1.066) T.lerp(P.tunicDark, 0.55);
+    } else if(y < mantleY){
+      T.copy(P.tunic).lerp(P.tunicDark, 0.22 + 0.5 * (0.5 + 0.5 * Math.sin(y * 46 + x * 21 + z * 9)));
+      if(z > 0.10 && ax < 0.035 + (y - 1.1) * 0.05 && y < 1.43) T.lerp(P.tunicDark, 0.55); // front seam
+      if(Math.abs(ax - (0.16 - (y - 1.1) * 0.22)) < 0.028 && y < 1.36 && z > 0.0) T.lerp(P.tunicDark, 0.6); // crossed straps
+      if(Math.abs(ax - (0.03 + (y - 1.1) * 0.24)) < 0.024 && y < 1.36 && z > 0.04) T.lerp(P.tunicDark, 0.55);
+      T.lerp(P.tunicHi, 0.18 * n2);
+    } else if(y < 1.64){
+      T.copy(P.shawl).lerp(P.shawlDark, 0.25 + 0.45 * clamp(0.5 - z * 3.2, 0, 1));
+      if(n2 > 0.62) T.lerp(P.shawlDark, 0.28);
+      if(y < mantleY + 0.045) T.lerp(P.shawlDark, 0.5); // mantle edge shadow
+    } else {
+      T.copy(P.hood).lerp(P.hoodRim, clamp((y - 1.64) / 0.13, 0, 1) * (z > 0.02 ? 0.65 : 0.18));
+      if(z < -0.03) T.lerp(P.shawlDark, 0.55);
+      if(z > 0.085 && ax < 0.135 && y > 1.55 && y < 1.73) T.lerp(P.hoodIn, 0.45 * sstep(0.085, 0.15, z));
+      if(n2 > 0.7) T.lerp(P.shawlDark, 0.22);
+    }
+    // ---- arms (A-pose: hands out at |x| ≈ .50-.586, y ≈ .83-1.02) ----
+    if(y > 0.80 && y < 1.53 && ax > 0.255){
+      if(ax > 0.505){
+        T.copy(P.hand); if(y < 0.865) T.lerp(P.skinShadow, 0.45);
+      } else if(ax > 0.405){
+        T.copy(P.bracer);
+        if((y * 12.5) % 1 > 0.78) T.lerp(P.bracerStrap, 0.78);
+      } else if(y > mantleY){
+        T.copy(P.shawlDark).lerp(P.shawl, 0.3 + 0.3 * n);
+      } else {
+        T.copy(P.sleeve).lerp(P.tunicDark, 0.25 + 0.35 * n);
+      }
+    }
+    // ---- face opening & subtle features ----
+    if(y > 1.575 && y < 1.728 && ax < 0.084 && z > 0.116){
+      const ex = 1 - clamp(ax / 0.084, 0, 1);
+      const ey = clamp((y - 1.575) / 0.03, 0, 1) * clamp((1.728 - y) / 0.045, 0, 1);
+      const edge = clamp(Math.min(1, ex * 2.6) * ey, 0, 1);
+      T.copy(P.skinShadow).lerp(P.skin, edge * (0.72 + 0.28 * n));
+      if(y > 1.678) T.lerp(P.skinShadow, 0.5);                // brow shadow
+      if(y > 1.647 && y < 1.667 && ax > 0.018 && ax < 0.044 && z > 0.136) T.copy(P.eye);
+      if(y > 1.611 && y < 1.62 && ax < 0.026 && z > 0.138) T.lerp(P.skinShadow, 0.85);
+    }
+    const k = (0.84 + 0.30 * n + 0.06 * (n2 - 0.5)) * (0.88 + 0.12 * clamp(y / 0.4, 0, 1));
+    col[i * 3] = Math.min(1, T.r * k);
+    col[i * 3 + 1] = Math.min(1, T.g * k);
+    col[i * 3 + 2] = Math.min(1, T.b * k);
+  }
+  geom.setAttribute('color', new THREE.BufferAttribute(col, 3));
+}
+
+function makeHeroMaterial(){
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.87, metalness: 0.10, vertexColors: true });
+  m.onBeforeCompile = function(shader){
+    shader.uniforms.uRimColor = { value: HERO_PAL.rim.clone() };
+    shader.uniforms.uRimPow = { value: 2.35 };
+    shader.uniforms.uRimStr = { value: 1.2 };
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>',
+      '#include <common>\nuniform vec3 uRimColor;\nuniform float uRimPow;\nuniform float uRimStr;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <output_fragment>',
+      'float heroRim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), uRimPow);\n' +
+      'outgoingLight += uRimColor * heroRim * uRimStr * (0.38 + 0.62 * clamp(normal.y * 0.5 + 0.5, 0.0, 1.0));\n' +
+      '#include <output_fragment>');
+  };
+  m.customProgramCacheKey = function(){ return 'heroRimV1'; };
+  return m;
+}
+
+function loadHeroModel(){
+  if(HERO_MODEL.loading || HERO_MODEL.ready) return;
+  if(typeof THREE.GLTFLoader !== 'function'){ HERO_MODEL.error = 'no-GLTFLoader'; return; }
+  HERO_MODEL.loading = true;
+  const loader = new THREE.GLTFLoader();
+  loader.load(ASSETS.hero, function(gltf){
+    HERO_MODEL.loading = false;
+    try { installHeroModel(gltf.scene); }
+    catch(err){ HERO_MODEL.error = String(err && err.message || err); G.errors.push('heroInstall:' + err); }
+  }, undefined, function(err){
+    HERO_MODEL.loading = false;
+    HERO_MODEL.error = String(err && err.message || err || 'load-error');
+    G.errors.push('heroLoad:' + HERO_MODEL.error);
+  });
+}
+
+function installHeroModel(root){
+  let mesh = null;
+  root.traverse(function(o){ if(o.isMesh && !mesh) mesh = o; });
+  if(!mesh){ HERO_MODEL.error = 'no-mesh'; return; }
+  const geom = mesh.geometry;
+  paintHeroGeometry(geom);
+  const mat = makeHeroMaterial();
+  mesh.material = mat;
+  mesh.frustumCulled = false;
+  HERO_MODEL.mat = mat; HERO_MODEL.mesh = mesh;
+  HERO_MODEL.tris = geom.index ? geom.index.count / 3 : geom.attributes.position.count / 3;
+  root.position.set(0, 0, 0); root.rotation.set(0, 0, 0); root.scale.set(1, 1, 1);
+  H.glbHolder.add(root);
+  H.glbModel = root;
+  // hide procedural fallback body (cloak / mounts stay)
+  for(let i = 0; i < H.legacyParts.length; i++) H.legacyParts[i].visible = false;
+  H.glbLoaded = true;
+  HERO_MODEL.ready = true;
+  if(typeof FX !== 'undefined'){ FX.heroGhostGeo = geom; FX.heroGhostScale = 1.1; }
+  equipWeapon(hero.atkTier, true);
+  equipCloak(hero.cloakTier, true);
+}
+
+/* =========================================================================
+   성기사단 — KayKit Adventurers Knight (CC0, Kay Lousberg)
+   ========================================================================= */
+const KNIGHT = { loading: false, ready: false, error: '', template: null, clips: {}, names: [], facing: 0, source: 'KayKit Adventurers 1.0 · CC0 · Kay Lousberg' };
+
+function loadKnightTemplate(cb){
+  if(KNIGHT.loading || KNIGHT.ready) return;
+  if(typeof THREE.GLTFLoader !== 'function'){ KNIGHT.error = 'no-GLTFLoader'; return; }
+  KNIGHT.loading = true;
+  const loader = new THREE.GLTFLoader();
+  loader.load(ASSETS.knight, function(gltf){
+    KNIGHT.loading = false;
+    KNIGHT.template = gltf.scene;
+    const map = {};
+    for(let i = 0; i < gltf.animations.length; i++){
+      const a = gltf.animations[i];
+      map[a.name] = a;
+      KNIGHT.names.push(a.name);
+    }
+    KNIGHT.clips = map;
+    KNIGHT.ready = true;
+    if(cb) cb();
+  }, undefined, function(err){
+    KNIGHT.loading = false;
+    KNIGHT.error = String(err && err.message || err || 'load-error');
+    G.errors.push('knightLoad:' + KNIGHT.error);
+  });
+}
+
+function knightMakeMat(srcMat, tintHex, emHex, ei){
+  const m = new THREE.MeshStandardMaterial({
+    map: (srcMat && srcMat.map) ? srcMat.map : null,
+    color: new THREE.Color(tintHex !== undefined && tintHex !== null ? tintHex : 0xffffff).convertSRGBToLinear(),
+    roughness: 0.66, metalness: 0.14
+  });
+  m.emissive.setHex(emHex || 0x000000).convertSRGBToLinear();
+  m.emissiveIntensity = ei || 0;
+  m.userData.baseEm = emHex || 0;
+  m.userData.baseEI = ei || 0;
+  return m;
+}
+
+const KNIGHT_GEAR = ['1H_Sword', '1H_Sword_Offhand', '2H_Sword', 'Badge_Shield', 'Rectangle_Shield', 'Round_Shield', 'Spike_Shield', 'Knight_Helmet', 'Knight_Cape'];
+
+function buildKnightModel(type, variant){
+  const src = KNIGHT.template;
+  const clone = THREE.SkeletonUtils.clone(src);
+  const holder = new THREE.Group();
+  holder.add(clone);
+  const root = new THREE.Group();
+  root.add(holder);
+  const P = {
+    root: root, holder: holder, gltf: true, mixer: null, actions: {}, clips: KNIGHT.clips,
+    mats: [], animTag: '', cur: null, curRate: 1,
+    body: null, head: null, legs: null, armR: null, elR: null, armL: null, elL: null, mountR: null,
+    shield: null, shieldM: null, shieldGlow: null, aura: null, bossLight: null
+  };
+
+  // ---- gear visibility per rank ----
+  const keep = {};
+  if(type === 'boss'){ keep['2H_Sword'] = 1; keep['Knight_Helmet'] = 1; keep['Knight_Cape'] = 1; }
+  else if(type === 'shield'){ keep['1H_Sword'] = 1; keep['Knight_Helmet'] = 1; keep['Rectangle_Shield'] = 1; }
+  else { keep['Knight_Helmet'] = 1; if(variant !== 'spear') keep['1H_Sword'] = 1; }
+  const objs = {};
+  clone.traverse(function(o){
+    if(o.name && KNIGHT_GEAR.indexOf(o.name) >= 0) objs[o.name] = o;
+  });
+  for(let i = 0; i < KNIGHT_GEAR.length; i++){
+    const nm = KNIGHT_GEAR[i];
+    if(objs[nm]) objs[nm].visible = !!keep[nm];
+  }
+
+  // ---- scale / facing ----
+  let scale = 1.14, faceO = KNIGHT.facing;
+  if(type === 'shield'){ scale = 1.3; }
+  else if(type === 'boss'){ scale = 1.86; }
+  holder.scale.setScalar(scale);
+  holder.rotation.y = faceO;
+
+  // ---- per-type materials (atlas texture × tint) ----
+  let srcMat = null;
+  clone.traverse(function(o){ if(o.isMesh && !srcMat && o.material) srcMat = o.material; });
+  let bodyTint = 0xcfd4de, bodyEm = 0x000000, bodyEI = 0;
+  if(type === 'shield') bodyTint = 0xc8d2e2;
+  else if(type === 'boss') bodyTint = 0xa9a199;
+  const bodyM = knightMakeMat(srcMat, bodyTint, bodyEm, bodyEI);
+  const swordM = type === 'boss'
+    ? knightMakeMat(srcMat, 0xffd25a, 0x7a4a00, 0.8)       // 황금 대검
+    : knightMakeMat(srcMat, 0xe8eef8, 0x22385a, 0.34);      // 차가운 강철
+  const shieldM = knightMakeMat(srcMat, 0xe2e9f5, 0x2e4f96, 0.5);
+  const capeM = knightMakeMat(srcMat, 0xcf1c1c, 0x3c0606, 0.65);
+  const helmM = knightMakeMat(srcMat, 0xffd070, 0x6a4200, 0.55);
+  const mats = [];
+  clone.traverse(function(o){
+    if(!o.isMesh) return;
+    const nm = o.name || '';
+    let m = bodyM;
+    if(nm === 'Knight_Cape') m = capeM;
+    else if(nm === '1H_Sword' || nm === '2H_Sword' || nm === '1H_Sword_Offhand') m = swordM;
+    else if(nm.indexOf('_Shield') >= 0) m = shieldM;
+    else if(type === 'boss' && nm === 'Knight_Helmet') m = helmM;
+    o.material = m;
+    o.frustumCulled = false;
+    if(mats.indexOf(m) < 0) mats.push(m);
+  });
+  P.mats = mats;
+  if(type === 'shield'){ P.shieldM = shieldM; P.shieldGlow = shieldM; P.shield = objs['Rectangle_Shield'] || null; }
+
+  // ---- patrol spear variant: attach a spear to the right hand slot ----
+  if(type === 'patrol' && variant === 'spear'){
+    const slot = clone.getObjectByName('handslot.r') || clone.getObjectByName('hand.r');
+    if(slot){
+      const sg = new THREE.Group();
+      const woodM = new THREE.MeshStandardMaterial({ color: cLin(0x2f2419), roughness: 0.86, metalness: 0.05 });
+      const tipM = new THREE.MeshStandardMaterial({ color: cLin(0xd0d8e6), roughness: 0.34, metalness: 0.55, emissive: cLin(0x3a5a8c), emissiveIntensity: 0.5 });
+      tipM.userData.baseEm = 0x3a5a8c; tipM.userData.baseEI = 0.5;
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, 2.05, 6), woodM); shaft.position.y = 0.6; sg.add(shaft);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.42, 4), tipM); tip.position.y = 1.82; sg.add(tip);
+      const collar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.05), tipM); collar.position.y = 1.58; sg.add(collar);
+      slot.add(sg);
+      mats.push(woodM, tipM);
+    }
+  }
+
+  // ---- boss extras: golden horns on the helm + ember light ----
+  if(type === 'boss'){
+    const hb = clone.getObjectByName('head');
+    if(hb){
+      const hornM = knightMakeMat(srcMat, 0xffc850, 0x6a3a00, 0.85);
+      for(let s = -1; s <= 1; s += 2){
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.52, 6), hornM);
+        horn.position.set(s * 0.19, 0.22, -0.02);
+        horn.rotation.z = -s * 0.78;
+        horn.rotation.x = -0.35;
+        hb.add(horn);
+      }
+      const crown = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.032, 5, 10), hornM);
+      crown.position.set(0, 0.12, 0);
+      crown.rotation.x = Math.PI / 2;
+      hb.add(crown);
+      mats.push(hornM);
+    }
+    const bl = new THREE.PointLight(0xff7a3a, 1.0, 7.0, 1.8);
+    bl.position.set(0, 2.4, 0.5);
+    holder.add(bl);
+    P.bossLight = bl;
+    P.aura = new THREE.Mesh(geo('plane1x1', function(){ return new THREE.PlaneGeometry(1, 1); }), bmat(0xffa030, { add: true, op: 0.2, side: THREE.DoubleSide }));
+    P.aura.scale.set(1.9, 3.6, 1); P.aura.position.set(0.95, 2.2, -0.35); P.aura.rotation.y = 0.1;
+    holder.add(P.aura);
+  }
+
+  P.mixer = new THREE.AnimationMixer(clone);
+  return P;
+}
+
+/* state → clip. once=true clips restart whenever e.animSeq increments (state entry). */
+function knightEnsure(e, name, rate, once){
+  const P = e.parts;
+  if(!P || !P.gltf || !P.mixer) return;
+  const clip = P.clips[name];
+  if(!clip) return;
+  const tag = once ? (name + '#' + (e.animSeq || 0)) : ('L:' + name);
+  if(P.animTag === tag){
+    if(once && P.cur) P.cur.timeScale = (P.curRate || 1) * (rate || 1);
+    return;
+  }
+  let act = P.actions[name];
+  if(!act){ act = P.mixer.clipAction(clip); P.actions[name] = act; }
+  const prev = P.cur;
+  if(prev && prev !== act) prev.fadeOut(0.1);
+  act.reset();
+  act.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
+  act.clampWhenFinished = !!once;
+  act.timeScale = rate || 1;
+  act.enabled = true;
+  act.setEffectiveWeight(1);
+  act.fadeIn(0.09).play();
+  P.cur = act; P.animTag = tag; P.curRate = rate || 1;
 }
 
 /* =========================================================================
@@ -1451,8 +1803,8 @@ function equipWeapon(tier, silent){
   hero.atkTier = tier;
   const keys = ['L', 'R'];
   for(let i = 0; i < keys.length; i++){
-    const k = keys[i], mount = H.armR.mount;
-    const mk = k === 'L' ? H.armL.mount : H.armR.mount;
+    const k = keys[i];
+    const mk = H.glbLoaded ? (k === 'L' ? H.glbMountL : H.glbMountR) : (k === 'L' ? H.armL.mount : H.armR.mount);
     while(mk.children.length) mk.remove(mk.children[0]);
     const d = buildDagger(tier);
     mk.add(d);
@@ -1475,6 +1827,12 @@ function equipCloak(tier, silent){
   hero.cloakTier = tier;
   while(H.cloak.children.length) H.cloak.remove(H.cloak.children[0]);
   H.cloak.add(buildCloak(tier));
+  H.cloakLight = null;
+  if(tier >= 1){
+    const cl = new THREE.PointLight(0xff4a2a, 0.95, 4.8, 1.8);
+    cl.position.set(0, -0.55, -0.3);
+    H.cloak.add(cl); H.cloakLight = cl;
+  }
   hero.maxHp = 120 + (tier >= 1 ? 40 : 0);
   if(hero.maxHp > prevMax) hero.hp = Math.min(hero.maxHp, hero.hp + (hero.maxHp - prevMax));
   hero.hp = Math.min(hero.hp, hero.maxHp);
@@ -1614,7 +1972,7 @@ function tryWhirl(){
   return true;
 }
 function doWhirlStrike(){
-  spawnGhost(hero.x, hero.z, hero.yaw, 0, 0xcfe9ff, 0.34);
+  spawnGhost(hero.x, hero.z, hero.yaw, 0, 0xcfe9ff, 0.34, true);
   const atk = WEAPONS[hero.atkTier].atk;
   const e = nearestEnemy(hero.x, hero.z, 7.5, hero.whirlLast);
   let dest;
@@ -1797,7 +2155,7 @@ function updateHero(gdt, rdt){
         hero.x = hero.hx; hero.z = hero.hz;
         hero.y = 4.6 * (1 - p * p);
         hero.ghostT -= gdt;
-        if(p > 0.35 && hero.ghostT <= 0){ hero.ghostT = 0.035; spawnGhost(hero.x, hero.z, hero.yaw, hero.y, 0xffb070, 0.2); }
+        if(p > 0.35 && hero.ghostT <= 0){ hero.ghostT = 0.035; spawnGhost(hero.x, hero.z, hero.yaw, hero.y, 0xffb070, 0.2, true); }
       } else {
         hero.y = 0;
         if(!hero.hitDone){
@@ -1833,7 +2191,7 @@ function updateHero(gdt, rdt){
       hero.x += hero.dashDX * v * gdt;
       hero.z += hero.dashDZ * v * gdt;
       hero.ghostT -= gdt;
-      if(hero.ghostT <= 0){ hero.ghostT = 0.03; spawnGhost(hero.x, hero.z, hero.yaw, 0, 0x8fd8ff, 0.34); }
+      if(hero.ghostT <= 0){ hero.ghostT = 0.03; spawnGhost(hero.x, hero.z, hero.yaw, 0, 0x8fd8ff, 0.34, true); }
       for(let k = 0; k < enemies.length; k++){
         const e = enemies[k];
         if(e.dead) continue;
@@ -1946,7 +2304,7 @@ function poseHero(gdt, rdt){
   heroRoot.position.set(hero.x, hero.y, hero.z);
   heroRoot.rotation.y = hero.yaw;
 
-  let bob = 0, lean = 0, twist = 0;
+  let bob = 0, lean = 0, twist = 0, roll = 0, lunge = 0;
   let legL = 0, legR = 0, kneeL = 0, kneeR = 0;
   let aRx = 0.1, aRz = -0.2, aLx = 0.1, aLz = 0.2, eR = -0.15, eL = -0.15;
   let cloakX = 0.22;
@@ -1957,14 +2315,15 @@ function poseHero(gdt, rdt){
       const s = Math.sin(hero.anim), c = Math.cos(hero.anim);
       legL = -s * 0.95; legR = s * 0.95;
       kneeL = Math.max(0, c) * 0.9 + 0.1; kneeR = Math.max(0, -c) * 0.9 + 0.1;
-      bob = Math.abs(s) * 0.085;
+      bob = Math.abs(s) * 0.11;
       lean = 0.17;
+      roll = s * 0.10;
       aRx = 0.35 - s * 0.8; aLx = 0.35 + s * 0.8;
       aRz = 0.3; aLz = -0.3; eR = -0.4; eL = -0.4;
       cloakX = 0.55 + Math.abs(s) * 0.12;
     } else {
       bob = Math.sin(hero.anim * 2) * 0.025;
-      lean = 0.02;
+      lean = 0.02; roll = Math.sin(t * 1.1) * 0.015;
       aRx = 0.06 + Math.sin(hero.anim * 2) * 0.03; aLx = aRx; eR = -0.15; eL = -0.15;
       aRz = 0.34; aLz = -0.34;
     }
@@ -1972,19 +2331,19 @@ function poseHero(gdt, rdt){
     const DUR = hero.comboIdx === 2 ? 0.42 : 0.30;
     const p = clamp(hero.t / DUR, 0, 1), e = easeOut(p);
     if(hero.comboIdx === 0){
-      twist = lerp(0.75, -0.8, e); lean = 0.24;
+      twist = lerp(0.75, -0.8, e); lean = 0.24; roll = lerp(-0.22, 0.16, e); lunge = Math.sin(p * Math.PI) * 0.26;
       aRx = -1.35; aRz = lerp(1.3, -0.7, e); eR = -0.1;
       aLx = 0.45; aLz = 0.55;
       legL = -0.45; legR = 0.35; kneeR = 0.3;
     } else if(hero.comboIdx === 1){
-      twist = lerp(-0.7, 0.8, e); lean = 0.24;
+      twist = lerp(-0.7, 0.8, e); lean = 0.24; roll = lerp(0.22, -0.16, e); lunge = Math.sin(p * Math.PI) * 0.26;
       aLx = -1.35; aLz = lerp(-1.3, 0.7, e); eL = -0.1;
       aRx = 0.45; aRz = -0.55;
       legR = -0.45; legL = 0.35; kneeL = 0.3;
     } else {
-      twist = e * TAU; lean = 0.2;
+      twist = e * TAU; lean = 0.2; lunge = Math.sin(p * Math.PI) * 0.34;
       aRx = -0.85; aRz = 1.25; eR = -0.05; aLx = -0.85; aLz = -1.25; eL = -0.05;
-      bob = Math.sin(p * Math.PI) * 0.22;
+      bob = Math.sin(p * Math.PI) * 0.24;
       legL = -0.5; legR = 0.4; kneeR = 0.5;
       cloakX = 0.55;
     }
@@ -1994,46 +2353,51 @@ function poseHero(gdt, rdt){
       twist = p * 13;
       aRx = -2.7; aRz = -0.25; eR = -0.2; aLx = -2.7; aLz = 0.25; eL = -0.2;
       legL = -1.0; legR = 0.35; kneeL = 1.1; kneeR = 0.5;
-      lean = -0.2; cloakX = 0.9; bob = 0.1;
+      lean = -0.2; cloakX = 0.9; bob = 0.1; roll = Math.sin(p * 14) * 0.08;
     } else if(hero.t < HEAVY_FALL){
       const p = clamp((hero.t - HEAVY_RISE) / (HEAVY_FALL - HEAVY_RISE), 0, 1);
       twist = 13 * HEAVY_RISE;
       aRx = lerp(-2.2, -0.55, p); aRz = -0.35; eR = -0.2;
       aLx = lerp(-2.2, -0.55, p); aLz = 0.35; eL = -0.2;
       legL = -0.75; legR = 0.45; kneeL = 0.9; kneeR = 0.6;
-      lean = 0.35; cloakX = 0.2;
+      lean = 0.35; cloakX = 0.2; twist = 13 * HEAVY_RISE + p * 5.5;
     } else {
       const q = clamp((hero.t - HEAVY_FALL) / 0.3, 0, 1);
       twist = 13 * HEAVY_RISE;
       lean = 0.45 - q * 0.3;
       aRx = 0.5; aRz = 0.45; aLx = 0.5; aLz = -0.45; eR = -0.3; eL = -0.3;
       legL = -0.5; legR = 0.35; kneeL = 0.7; kneeR = 0.55;
-      bob = -0.14 * (1 - q);
+      bob = -0.14 * (1 - q); lean = 0.45 - q * 0.3 + 0.08; lunge = 0.16 * (1 - q);
     }
   } else if(st === 'dash'){
     lean = 0.62; aRx = 0.85; aRz = 0.35; aLx = 0.85; aLz = -0.35; eR = -0.2; eL = -0.2;
-    legL = -1.05; legR = 0.7; kneeL = 0.5; kneeR = 0.85; cloakX = 1.0; bob = 0.05;
+    legL = -1.05; legR = 0.7; kneeL = 0.5; kneeR = 0.85; cloakX = 1.0; bob = 0.05; roll = Math.sin(hero.t * 40) * 0.08;
   } else if(st === 'whirl'){
     twist = hero.t * 32;
     aRx = -0.6; aRz = 1.35; aLx = -0.6; aLz = -1.35; eR = -0.05; eL = -0.05;
     lean = 0.22; legL = -0.5; legR = 0.4; kneeR = 0.5; cloakX = 0.85;
-    bob = Math.abs(Math.sin(hero.t * 30)) * 0.08;
+    bob = Math.abs(Math.sin(hero.t * 30)) * 0.09; roll = Math.sin(hero.t * 26) * 0.12;
   } else if(st === 'ult'){
     if(hero.t < 0.55){
       const p = hero.t / 0.55;
       lean = 0.36 * p; bob = -0.16 * p;
       aRx = -0.5; aRz = -0.75; eR = -0.5; aLx = -0.5; aLz = 0.75; eL = -0.5;
       legL = -0.45; legR = 0.35; kneeL = 0.6; kneeR = 0.5; cloakX = 0.3;
+      roll = Math.sin(hero.t * 46) * 0.03;
     } else {
-      twist = hero.t * 40;
+      twist = hero.t * 40; roll = Math.sin(hero.t * 33) * 0.10; lunge = 0.12;
       aRx = -0.9; aRz = 1.4; aLx = -0.9; aLz = -1.4; eR = 0; eL = 0;
       bob = 0.3 + Math.sin(hero.t * 30) * 0.08;
       legL = -0.7; legR = 0.55; kneeL = 0.9; kneeR = 0.4; cloakX = 1.15;
     }
   }
 
-  b.position.y = bob;
-  b.rotation.set(lean, twist, 0);
+  if(hero.hurtT > 0 && st === 'free'){
+    const hp = clamp(hero.hurtT / 0.55, 0, 1);
+    lean -= 0.24 * hp; roll += Math.sin(t * 64) * 0.17 * hp;
+  }
+  b.position.set(0, bob, lunge);
+  b.rotation.set(lean, twist, roll);
   H.legL.leg.rotation.x = legL; H.legR.leg.rotation.x = legR;
   H.legL.knee.rotation.x = kneeL; H.legR.knee.rotation.x = kneeR;
   H.armR.arm.rotation.set(aRx, 0, aRz);
@@ -2049,6 +2413,52 @@ function poseHero(gdt, rdt){
     const d = H.daggers[k];
     if(d && d.userData && d.userData.aura) d.userData.aura.material.opacity = 0.25 + 0.12 * Math.sin(t * 14 + (k === 'L' ? 1.7 : 0));
   }
+
+  // ---- v1.1 real .glb hero : hand-mounted daggers, breathing, hit flash, cloak glow ----
+  if(H.glbLoaded){
+    const sw = hero.moving ? Math.sin(hero.anim) : Math.sin(t * 1.6) * 0.18;
+    let rxR = 1.86, ryR = 0, rzR = -0.48, rxL = 1.86, ryL = 0, rzL = 0.48;
+    if(st === 'free'){
+      if(hero.moving){ rxR += sw * 0.36; rxL -= sw * 0.36; rzR -= Math.abs(sw) * 0.14; rzL += Math.abs(sw) * 0.14; }
+    } else if(st === 'attack'){
+      const DUR = hero.comboIdx === 2 ? 0.42 : 0.30;
+      const p = clamp(hero.t / DUR, 0, 1), e = easeOut(p);
+      if(hero.comboIdx === 0){ rxR = lerp(0.35, 2.55, e); rzR = lerp(-1.2, -0.12, e); ryR = lerp(0.55, -0.55, e); }
+      else if(hero.comboIdx === 1){ rxL = lerp(0.35, 2.55, e); rzL = lerp(1.2, 0.12, e); ryL = lerp(-0.55, 0.55, e); }
+      else { rxR = 2.1; rxL = 2.1; rzR = -1.3; rzL = 1.3; ryR = lerp(0.8, -0.8, e); ryL = lerp(-0.8, 0.8, e); }
+    } else if(st === 'heavy'){
+      if(hero.t < HEAVY_RISE){ rxR = -0.9; rxL = -0.9; rzR = -0.9; rzL = 0.9; ryR = 0.4; ryL = -0.4; }
+      else if(hero.t < HEAVY_FALL){ rxR = 1.4; rxL = 1.4; rzR = -0.65; rzL = 0.65; }
+      else { rxR = 2.5; rxL = 2.5; rzR = -0.25; rzL = 0.25; }
+    } else if(st === 'dash'){
+      rxR = 1.15; rxL = 1.15; rzR = -0.55; rzL = 0.55;
+    } else if(st === 'whirl'){
+      rxR = 1.35; rxL = 1.35; rzR = -1.35; rzL = 1.35; ryR = Math.sin(hero.t * 26) * 0.5; ryL = -Math.sin(hero.t * 26) * 0.5;
+    } else if(st === 'ult'){
+      if(hero.t < 0.55){ rxR = -0.5; rxL = -0.5; rzR = -0.85; rzL = 0.85; }
+      else { rxR = 1.3; rxL = 1.3; rzR = -1.4; rzL = 1.4; ryR = Math.sin(hero.t * 31) * 0.6; ryL = -Math.sin(hero.t * 31) * 0.6; }
+    }
+    H.glbMountR.rotation.set(rxR, ryR, rzR);
+    H.glbMountL.rotation.set(rxL, ryL, rzL);
+    if(H.glbModel){
+      const br = hero.moving ? 0 : Math.sin(t * 2.2) * 0.004;
+      H.glbModel.scale.set(1, 1 + br, 1);
+    }
+  }
+  if(HERO_MODEL.mat){
+    const gm = HERO_MODEL.mat;
+    if(hero.dead){ gm.emissive.setHex(0x000000); gm.emissiveIntensity = 0; }
+    else if(hero.hurtT > 0){
+      gm.emissive.setHex(0xff2a18).convertSRGBToLinear();
+      gm.emissiveIntensity = 1.35 * clamp(hero.hurtT / 0.55, 0, 1);
+    } else if(hero.state === 'ult'){
+      gm.emissive.setHex(0xff3a1a).convertSRGBToLinear();
+      gm.emissiveIntensity = 0.28 + 0.18 * Math.sin(t * 30);
+    } else {
+      gm.emissive.setHex(0x000000); gm.emissiveIntensity = 0;
+    }
+  }
+  if(H.cloakLight) H.cloakLight.intensity = 0.85 + 0.22 * Math.sin(t * 7.3);
 }
 
 function poseDead(dt){
@@ -2061,6 +2471,12 @@ function poseDead(dt){
   H.legL.knee.rotation.x = 0.2; H.legR.knee.rotation.x = 0.1;
   H.armR.arm.rotation.set(0.3, 0, -0.9); H.armL.arm.rotation.set(0.3, 0, 0.9);
   H.cloak.rotation.x = 0.15;
+  if(HERO_MODEL.mat){ HERO_MODEL.mat.emissiveIntensity = 0; }
+  if(H.glbLoaded){
+    const k = e * 0.5;
+    H.glbMountR.rotation.set(1.86 - k, 0, -0.48 - k);
+    H.glbMountL.rotation.set(1.86 - k, 0, 0.48 + k);
+  }
 }
 
 /* =========================================================================
@@ -2309,7 +2725,7 @@ function getBoss(){
 }
 function spawnEnemy(type, variant, x, z, drop){
   const id = enemyIdSeq++;
-  const model = type === 'boss' ? buildBossModel() : (type === 'shield' ? buildShieldModel() : buildPatrolModel(variant || 'sword'));
+  const model = KNIGHT.ready ? buildKnightModel(type, variant || 'sword') : (type === 'boss' ? buildBossModel() : (type === 'shield' ? buildShieldModel() : buildPatrolModel(variant || 'sword')));
   const e = {
     id: id, type: type, variant: variant || 'sword',
     x: x, z: z, yaw: 0, radius: type === 'boss' ? 1.45 : (type === 'shield' ? 0.86 : 0.52),
@@ -2322,7 +2738,8 @@ function spawnEnemy(type, variant, x, z, drop){
     phase: 1, comboN: 0, summonCd: 16, dashDX: 0, dashDZ: 0, ghostT: 0, dashHitsDone: false,
     group: model.root, parts: model, mats: model.mats, anim: Math.random() * 6,
     dead: false, deathT: 0, gone: false, spawnDur: type === 'boss' ? 1.3 : 0.65,
-    guardFlash: 0, wasFlash: false, flashOn: false
+    guardFlash: 0, wasFlash: false, flashOn: false,
+    moving: false, animSeq: 0, _pstate: '', _px: x, _pz: z
   };
   e.maxHp = e.hp;
   e.yaw = Math.atan2(hero.x - x, hero.z - z);
@@ -2393,6 +2810,10 @@ function killEnemy(e){
   if(e.dead) return;
   e.dead = true; e.hp = 0; e.deathT = 0;
   G.kills++;
+  if(e.parts && e.parts.gltf){
+    e.animSeq = (e.animSeq || 0) + 1;
+    knightEnsure(e, 'Death_A', 1.25, true);
+  }
   if(e.tele){ e.tele.remove(); e.tele = null; }
   if(e.type === 'boss'){
     G.bossDead = true;
@@ -2720,7 +3141,46 @@ function summonAdds(boss){
   toast('성기사단 증원이 들어온다!', 'warn', 2.0);
 }
 
-/* ---------------- pose ---------------- */
+/* ---------------- pose (KayKit .glb rig → AnimationMixer clips) ---------------- */
+function knightDrive(e, dt){
+  const P = e.parts;
+  const st = e.state;
+  if(st === 'spawn' || st === 'intro'){ knightEnsure(e, 'Idle', 1, false); }
+  else if(st === 'chase'){
+    if(e.moving){
+      if(e.type === 'patrol') knightEnsure(e, 'Running_A', 1.12, false);
+      else if(e.type === 'shield') knightEnsure(e, 'Walking_A', 1.15, false);
+      else knightEnsure(e, 'Walking_A', e.phase >= 2 ? 1.15 : 0.9, false);
+    } else {
+      knightEnsure(e, e.type === 'boss' ? '2H_Melee_Idle' : 'Idle', 1, false);
+    }
+  } else if(st === 'windup'){
+    let nm = '1H_Melee_Attack_Chop';
+    if(e.type === 'boss'){
+      if(e.attackKind === 'spin') nm = '2H_Melee_Attack_Spin';
+      else if(e.attackKind === 'slam') nm = '2H_Melee_Attack_Chop';
+      else if(e.attackKind === 'charge') nm = 'Running_A';
+      else nm = '2H_Melee_Attack_Slice';
+    } else if(e.type === 'shield'){ nm = '1H_Melee_Attack_Chop'; }
+    else if(e.variant === 'spear'){ nm = '1H_Melee_Attack_Stab'; }
+    else { nm = (e.id % 2) ? '1H_Melee_Attack_Slice_Horizontal' : '1H_Melee_Attack_Chop'; }
+    const clip = P.clips[nm];
+    const dur = clip ? clip.duration : 0.9;
+    const total = (e.windup || 0.4) + (e.type === 'boss' ? 0.36 : (e.type === 'shield' ? 0.44 : 0.26));
+    const rate = clamp(dur / (total * 0.95), 0.55, 3.2);
+    knightEnsure(e, nm, rate, true);
+  }
+  else if(st === 'attack'){ /* keep the windup-started swing */ }
+  else if(st === 'recover'){ knightEnsure(e, e.type === 'boss' ? '2H_Melee_Idle' : 'Idle', 1, false); }
+  else if(st === 'dash'){ knightEnsure(e, 'Running_A', 1.9, false); }
+  else if(st === 'stagger'){ knightEnsure(e, 'Hit_A', 1.5, true); }
+  else if(st === 'roar'){
+    const nm = P.clips['Spellcast_Raise'] ? 'Spellcast_Raise' : 'Cheer';
+    const clip = P.clips[nm];
+    knightEnsure(e, nm, clamp((clip ? clip.duration : 1.0) / 1.25, 0.6, 2.0), true);
+  }
+}
+
 function poseEnemy(e, dt){
   const P = e.parts;
   e.group.position.x = e.x; e.group.position.z = e.z;
@@ -2736,8 +3196,16 @@ function poseEnemy(e, dt){
     e.guardFlash -= dt;
     P.shieldGlow.emissive.setHex(0xdfe8ff).convertSRGBToLinear(); P.shieldGlow.emissiveIntensity = 2.6;
   } else if(P.shieldGlow && !(e.flashT > 0)){
-    P.shieldGlow.emissive.setHex(e.state === 'stagger' ? 0x3a3a44 : 0x9fb8ff).convertSRGBToLinear();
-    P.shieldGlow.emissiveIntensity = e.state === 'stagger' ? 0.25 : 0.9;
+    P.shieldGlow.emissive.setHex(e.state === 'stagger' ? 0x3a3a44 : (P.gltf ? 0x4f7aee : 0x9fb8ff)).convertSRGBToLinear();
+    P.shieldGlow.emissiveIntensity = e.state === 'stagger' ? 0.25 : (P.gltf ? 0.75 : 0.9);
+  }
+  if(e._pstate !== e.state){ e._pstate = e.state; e.animSeq = (e.animSeq || 0) + 1; }
+  if(P.gltf){
+    knightDrive(e, dt);
+    if(P.mixer) P.mixer.update(dt);
+    if(P.aura) P.aura.material.opacity = 0.15 + 0.08 * Math.sin(G.time * 9);
+    if(P.bossLight) P.bossLight.intensity = 0.9 + 0.25 * Math.sin(G.time * 7);
+    return;
   }
 
   let legA = 0, armX = 0.15, armZ = 0.28, elX = -0.35, lean = 0, twist = 0, bob = 0, shieldTilt = 0;
@@ -2803,16 +3271,18 @@ function poseEnemy(e, dt){
 /* ---------------- per-frame enemies ---------------- */
 function updateEnemyDead(e, dt){
   e.deathT += dt;
+  const g3 = !!(e.parts && e.parts.gltf);
+  if(g3 && e.parts.mixer) e.parts.mixer.update(dt);
   if(e.type === 'boss'){
     const p = easeOut(clamp(e.deathT / 1.3, 0, 1));
-    e.group.rotation.x = -1.32 * p;
-    e.group.position.y = lerp(0, -0.55, p);
+    e.group.rotation.x = (g3 ? -0.35 : -1.32) * p;
+    e.group.position.y = g3 ? lerp(0, -0.22, p) : lerp(0, -0.55, p);
     if(e.deathT > 2.6 && !e.gone){ e.gone = true; scene.remove(e.group); }
   } else {
     const p = clamp(e.deathT / 0.6, 0, 1);
-    e.group.rotation.x = -1.35 * easeOut(p);
-    e.group.position.y = -0.35 * p;
-    if(e.deathT > 0.85) e.group.visible = false;
+    e.group.rotation.x = (g3 ? -0.28 : -1.35) * easeOut(p);
+    e.group.position.y = g3 ? -0.1 * p : -0.35 * p;
+    if(e.deathT > (g3 ? 0.95 : 0.85)) e.group.visible = false;
     if(e.deathT > 1.05){ e.gone = true; scene.remove(e.group); }
   }
 }
@@ -2822,6 +3292,7 @@ function updateEnemies(dt){
     const e = enemies[i];
     if(e.dead){ updateEnemyDead(e, dt); continue; }
     if(e.invuln > 0) e.invuln = Math.max(0, e.invuln - dt);
+    e._px = e.x; e._pz = e.z;
     if(Math.abs(e.kx) > 0.02 || Math.abs(e.kz) > 0.02){
       e.x += e.kx * dt; e.z += e.kz * dt;
       const dec = Math.exp(-9 * dt);
@@ -2852,6 +3323,7 @@ function updateEnemies(dt){
     else if(e.type === 'shield') updateShield(e, dt);
     else updateBoss(e, dt);
     const cp = clampArenaPt(e.x, e.z); e.x = cp.x; e.z = cp.z;
+    e.moving = dist2(e.x, e.z, e._px, e._pz) > 0.000004;
     poseEnemy(e, dt);
   }
   // separation
@@ -2884,7 +3356,7 @@ function updateEnemies(dt){
               damage numbers · item drops (light pillars)
    ========================================================================= */
 const FX = {
-  slashes: [], slashFree: [], shocks: [], shockFree: [], ghosts: [], ghostFree: [],
+  slashes: [], slashFree: [], shocks: [], shockFree: [], ghosts: [], ghostFree: [], heroGhostFree: [], heroGhostGeo: null, heroGhostScale: 1.1,
   tele: [], teleFree: [], sparks: null, dmg: [], dmgFree: [], pickupTarget: null,
   flashLight: null
 };
@@ -2980,7 +3452,28 @@ function spawnShock(x, z, radius, color){
 }
 
 /* ---------------- afterimage ghost ---------------- */
-function spawnGhost(x, z, yaw, y, color, life){
+function makeHeroGhost(){
+  const m = new THREE.MeshBasicMaterial({ color: cLin(0xcfe8ff), transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  const mesh = new THREE.Mesh(FX.heroGhostGeo, m);
+  mesh.frustumCulled = false;
+  const grp = new THREE.Group(); grp.add(mesh);
+  grp.scale.setScalar(FX.heroGhostScale || 1.1);
+  scene.add(grp);
+  return { group: grp, mat: m, hero: true };
+}
+function spawnGhost(x, z, yaw, y, color, life, gltf){
+  if(gltf && FX.heroGhostGeo && FX.ghosts.length < 10){
+    let hg = FX.heroGhostFree.pop();
+    if(!hg) hg = makeHeroGhost();
+    hg.mat.color.copy(cLin(color));
+    hg.mat.opacity = 0.5;
+    hg.group.visible = true;
+    hg.group.position.set(x, y || 0, z);
+    hg.group.rotation.set(0.18, yaw, 0);
+    hg.t = 0; hg.life = life || 0.32;
+    FX.ghosts.push(hg);
+    return;
+  }
   let g = FX.ghostFree.pop();
   if(!g){
     if(FX.ghosts.length >= 30) g = FX.ghosts.shift();
@@ -3139,8 +3632,8 @@ function updateFx(dt){
     const g = FX.ghosts[i];
     g.t += dt;
     const p = g.t / g.life;
-    if(p >= 1){ g.group.visible = false; FX.ghosts.splice(i, 1); FX.ghostFree.push(g); continue; }
-    g.mat.opacity = 0.55 * (1 - p);
+    if(p >= 1){ g.group.visible = false; FX.ghosts.splice(i, 1); if(g.hero) FX.heroGhostFree.push(g); else FX.ghostFree.push(g); continue; }
+    g.mat.opacity = (g.hero ? 0.5 : 0.55) * (1 - p);
   }
   // sparks
   const S = FX.sparks;
@@ -3957,7 +4450,10 @@ function exposeDebug(){
         drops: drops.map(function(d){ return { kind: d.kind, tier: d.tier, name: d.name, x: r1(d.x), z: r1(d.z) }; }),
         boss: boss ? { hp: Math.round(boss.hp), maxHp: boss.maxHp, phase: boss.phase, state: boss.state } : null,
         timeScale: r1(G.timeScale), paused: !!G.manual, touchUI: G.touchUI, vw: G.vw, vh: G.vh, frame: G.frame,
-        errors: G.errors.slice(), consoleErrors: G.consoleErrors.slice()
+        errors: G.errors.slice(), consoleErrors: G.consoleErrors.slice(),
+        heroLoaded: !!(H && H.glbLoaded), heroErr: HERO_MODEL.error || '', heroTris: Math.round(HERO_MODEL.tris || 0),
+        knightReady: KNIGHT.ready, knightErr: KNIGHT.error || '', knightClips: KNIGHT.names.length,
+        enemyModels: enemies.map(function(e){ return { type: e.type, variant: e.variant, gltf: !!(e.parts && e.parts.gltf), clip: (e.parts && e.parts.animTag) || '', dead: e.dead }; })
       };
     },
     pause: function(){ G.manual = true; return true; },
@@ -3997,6 +4493,21 @@ function exposeDebug(){
     IN: IN,
     setKey: function(code, down){ if(down) IN.keys[code] = true; else delete IN.keys[code]; return true; },
     damage: function(id, amount, opts){ for(let i = 0; i < enemies.length; i++){ if(enemies[i].id === id && !enemies[i].dead){ return dealDamage(enemies[i], amount, opts || { ignoreGuard: true }); } } return null; },
+    model: function(){
+      return {
+        heroLoaded: !!(H && H.glbLoaded), heroErr: HERO_MODEL.error || '', heroTris: HERO_MODEL.tris,
+        heroMats: H && H.glbModel ? 1 : 0, heroLegacyHidden: !!(H && H.legacyParts && !H.legacyParts[0].visible),
+        daggerMountR: H && H.glbMountR ? H.glbMountR.children.length : -1, daggerMountL: H && H.glbMountL ? H.glbMountL.children.length : -1,
+        cloakChildren: H && H.cloak ? H.cloak.children.length : -1, cloakLight: !!(H && H.cloakLight),
+        knightReady: KNIGHT.ready, knightErr: KNIGHT.error || '', knightClips: KNIGHT.names,
+        enemies: enemies.map(function(e){
+          const P = e.parts || {};
+          let clipT = -1, clipDur = -1;
+          if(P.cur){ try { clipT = P.cur.time; clipDur = P.cur.getClip().duration; } catch(err){} }
+          return { id: e.id, type: e.type, variant: e.variant, gltf: !!P.gltf, state: e.state, clip: P.animTag || '', clipT: clipT, clipDur: clipDur, x: e.x, z: e.z };
+        })
+      };
+    },
     list: function(){ return { enemies: enemies, drops: drops }; }
   };
 }
@@ -4047,6 +4558,7 @@ function boot(){
   initJoystick();
   initSkillButtons();
   exposeDebug();
+  loadKnightTemplate();   // v1.1: preload CC0 KayKit knight while the title screen is up
   requestAnimationFrame(frameLoop);
 }
 
