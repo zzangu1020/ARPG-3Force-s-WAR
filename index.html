@@ -85,7 +85,9 @@ body.touch #controlsHint{ display:none; }
 #joyZone{ position:absolute; left:0; bottom:0; width:44%; height:80%; pointer-events:none; z-index:12; }
 body.touch #joyZone{ pointer-events:auto; touch-action:none; }
 #joyBase{ position:absolute; left:14%; top:68%; width:clamp(92px,23vh,136px); height:clamp(92px,23vh,136px); margin-left:calc(clamp(92px,23vh,136px) / -2); margin-top:calc(clamp(92px,23vh,136px) / -2); border-radius:50%; border:1.5px solid rgba(220,190,130,.4); background:radial-gradient(circle,rgba(40,48,68,.3) 0%,rgba(10,12,18,.55) 70%); opacity:0; transition:opacity .15s; pointer-events:none; }
+body.touch #joyBase{ opacity:.55; }
 #joyBase.on{ opacity:1; }
+body.touch .skbtn .skKey{ display:none; }
 #joyBase::before{ content:''; position:absolute; inset:13%; border-radius:50%; border:1px dashed rgba(220,190,130,.25); }
 #joyKnob{ position:absolute; left:50%; top:50%; width:44%; height:44%; margin-left:-22%; margin-top:-22%; border-radius:50%; background:radial-gradient(circle at 38% 32%,#f6e0b0,#b58a42 68%,#5a4218); box-shadow:0 4px 14px rgba(0,0,0,.65), 0 0 18px rgba(230,190,110,.35); pointer-events:none; }
 body:not(.touch) #joyBase{ display:none; }
