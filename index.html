@@ -1623,11 +1623,32 @@ function loadKnightTemplate(cb){
     KNIGHT.clips = map;
     KNIGHT.ready = true;
     if(cb) cb();
+    upgradeEnemiesToKnight();
   }, undefined, function(err){
     KNIGHT.loading = false;
     KNIGHT.error = String(err && err.message || err || 'load-error');
     G.errors.push('knightLoad:' + KNIGHT.error);
   });
+}
+
+/* 로딩이 느려 폴백 모델로 먼저 소환된 성기사단을 실제 .glb 모델로 교체 */
+function upgradeEnemiesToKnight(){
+  if(typeof enemies === 'undefined' || !enemies || !enemies.length) return;
+  for(let i = 0; i < enemies.length; i++){
+    const e = enemies[i];
+    if(!e || e.dead || (e.parts && e.parts.gltf)) continue;
+    try {
+      const old = e.group;
+      const model = buildKnightModel(e.type, e.variant);
+      model.root.position.copy(old.position);
+      model.root.rotation.copy(old.rotation);
+      model.root.visible = old.visible;
+      if(old.parent) old.parent.remove(old);
+      if(typeof scene !== 'undefined' && scene) scene.add(model.root);
+      e.group = model.root; e.parts = model; e.mats = model.mats;
+      e._pstate = '';
+    } catch(err){ G.errors.push('knightUpgrade:' + err); }
+  }
 }
 
 function knightMakeMat(srcMat, tintHex, emHex, ei){
