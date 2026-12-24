@@ -1714,7 +1714,7 @@ function buildKnightModel(type, variant){
     : knightMakeMat(srcMat, 0xb9c4d6, 0x1e3252, 0.4);       // 차가운 강철
   const shieldM = knightMakeMat(srcMat, 0xa8b6cc, 0x1e3a7c, 0.42);
   const capeM = knightMakeMat(srcMat, 0xcf1c1c, 0x3c0606, 0.7);
-  const helmM = knightMakeMat(srcMat, 0xffd070, 0x6a4200, 0.6);
+  const helmM = knightMakeMat(srcMat, 0x958c80, 0x120e06, 0.18);   // 흑철 투구 + 황금 뿔
   const mats = [];
   clone.traverse(function(o){
     if(!o.isMesh) return;
@@ -1749,12 +1749,12 @@ function buildKnightModel(type, variant){
     const ek = HS / 0.82;   // measured on the 0.82 head scale
     const eyeM = new THREE.MeshBasicMaterial({ color: cLin(0xff3e22), fog: false });
     for(let s = -1; s <= 1; s += 2){
-      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.052 * ek, 0.02 * ek, 0.06), eyeM);
-      eye.position.set(s * 0.17 * ek, 0.335 * ek, 0.45 * ek);
+      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.04 * ek, 0.015 * ek, 0.05), eyeM);
+      eye.position.set(s * 0.17 * ek, 0.335 * ek, 0.448 * ek);
       eye.rotation.z = -s * 0.26;
       hb0.add(eye);
-      const eyeGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.13 * ek, 0.055 * ek), bmat(0xff3a22, { add: true, op: 0.4, side: THREE.DoubleSide }));
-      eyeGlow.position.set(s * 0.17 * ek, 0.335 * ek, 0.492 * ek);
+      const eyeGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.1 * ek, 0.042 * ek), bmat(0xff3a22, { add: true, op: 0.38, side: THREE.DoubleSide }));
+      eyeGlow.position.set(s * 0.17 * ek, 0.335 * ek, 0.488 * ek);
       eyeGlow.rotation.z = -s * 0.26;
       hb0.add(eyeGlow);
     }
@@ -1782,16 +1782,15 @@ function buildKnightModel(type, variant){
     const hb = clone.getObjectByName('head');
     if(hb){
       const hornM = knightMakeMat(srcMat, 0xffc850, 0x6a3a00, 0.85);
-      const hk = HS / 0.86;   // horn coords measured on the 0.86 head scale
       for(let s = -1; s <= 1; s += 2){
-        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.06 * hk, 0.5 * hk, 6), hornM);
-        horn.position.set(s * 0.28 * hk, 0.72 * hk, 0.0);
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.09 * HS, 0.68 * HS, 6), hornM);
+        horn.position.set(s * 0.44 * HS, 0.92 * HS, 0.0);
         horn.rotation.z = -s * 0.62;
-        horn.rotation.x = -0.18;
+        horn.rotation.x = -0.15;
         hb.add(horn);
       }
-      const crown = new THREE.Mesh(new THREE.TorusGeometry(0.155 * hk, 0.026 * hk, 5, 10), hornM);
-      crown.position.set(0, 0.66 * hk, 0);
+      const crown = new THREE.Mesh(new THREE.TorusGeometry(0.47 * HS, 0.04 * HS, 5, 10), hornM);
+      crown.position.set(0, 0.99 * HS, 0);
       crown.rotation.x = Math.PI / 2;
       hb.add(crown);
       mats.push(hornM);
