@@ -1360,31 +1360,30 @@ function buildCloak(tier){
   const g = new THREE.Group();
   if(tier <= 0){
     // 누더기 망토 — 어깨를 덮는 짧은 숄 + 등 뒤로 흘러내리는 누더기 자락
-    const m = smat(0x433c34, { rough: 0.98, side: THREE.DoubleSide });
-    const m2 = smat(0x2f2b26, { rough: 0.98, side: THREE.DoubleSide });
+    const m = smat(0x3a3631, { rough: 0.98, side: THREE.DoubleSide });
+    const m2 = smat(0x282522, { rough: 0.98, side: THREE.DoubleSide });
     g.add(makeCloakMesh({ mat: m, cols: 8, rows: 6, wTop: 0.46, wBot: 0.64, len: 0.66, zBack: -0.02, wrap: 0.25, flare: 0.07, ripple: 0.022, ragged: true, seed: 2 }));
-    // shoulder mantle roll + collar
-    const roll = new THREE.Mesh(geo('cloak_roll0', function(){ return new THREE.TorusGeometry(0.25, 0.055, 6, 12, Math.PI); }), m2);
-    roll.rotation.set(Math.PI / 2, 0, 0); roll.scale.set(1, 0.72, 1); roll.position.set(0, 0.02, -0.03);
+    // shoulder mantle roll (sits on the shoulders, behind the neck)
+    const roll = new THREE.Mesh(geo('cloak_roll0', function(){ return new THREE.TorusGeometry(0.235, 0.045, 6, 12, Math.PI); }), m2);
+    roll.rotation.set(Math.PI / 2, 0, 0); roll.scale.set(1, 0.68, 1); roll.position.set(0, 0.025, -0.02);
     g.add(roll);
-    bx(g, m2, 0.42, 0.12, 0.1, 0, 0.08, -0.1, 0, 0, -0.25);
   } else {
     // 수호자의 붉은 망토 — 금테 두른 붉은 긴 망토(발광) + 하이칼라 + 가슴 금장식
-    const mC = smat(0x8c1a18, { rough: 0.8, em: 0x5a0808, ei: 1.0, side: THREE.DoubleSide });
-    const mTrim = smat(0xe6b04a, { rough: 0.34, metal: 0.85, em: 0x8a5800, ei: 1.15, side: THREE.DoubleSide });
+    const mC = smat(0x8c1a18, { rough: 0.8, em: 0x5a0808, ei: 0.95, side: THREE.DoubleSide });
+    const mTrim = smat(0xc79a3c, { rough: 0.38, metal: 0.8, em: 0x5a3a00, ei: 0.75, side: THREE.DoubleSide });
     const mDark = smat(0x5a100f, { rough: 0.88, em: 0x320404, ei: 0.8, side: THREE.DoubleSide });
-    // gold border layer (slightly larger, sits behind) + crimson cloth in front
-    g.add(makeCloakMesh({ mat: mTrim, cols: 10, rows: 10, wTop: 0.58, wBot: 0.98, len: 1.24, zBack: -0.03, wrap: 0.27, flare: 0.19, ripple: 0.014, ragged: true, seed: 5 }));
-    g.add(makeCloakMesh({ mat: mC, cols: 10, rows: 10, wTop: 0.52, wBot: 0.88, len: 1.17, zBack: -0.045, wrap: 0.25, flare: 0.17, ripple: 0.032, ragged: true, seed: 3 }));
-    // high collar
-    bx(g, mDark, 0.46, 0.2, 0.1, 0, 0.14, -0.1, 0, 0, -0.22);
-    bx(g, mTrim, 0.48, 0.035, 0.115, 0, 0.235, -0.115, 0, 0, -0.22);
+    // gold border layer (same drape, slightly larger & 2cm behind) + crimson cloth in front
+    g.add(makeCloakMesh({ mat: mTrim, cols: 10, rows: 10, wTop: 0.58, wBot: 0.98, len: 1.24, zBack: -0.064, wrap: 0.25, flare: 0.17, ripple: 0.024, ragged: true, seed: 3 }));
+    g.add(makeCloakMesh({ mat: mC, cols: 10, rows: 10, wTop: 0.52, wBot: 0.88, len: 1.17, zBack: -0.044, wrap: 0.25, flare: 0.17, ripple: 0.024, ragged: true, seed: 3 }));
+    // modest high collar (stays below the head)
+    bx(g, mDark, 0.42, 0.12, 0.09, 0, 0.07, -0.075, 0, 0, -0.28);
+    bx(g, mTrim, 0.44, 0.028, 0.1, 0, 0.132, -0.094, 0, 0, -0.28);
     // shoulder mantle roll
-    const roll = new THREE.Mesh(geo('cloak_roll1', function(){ return new THREE.TorusGeometry(0.27, 0.045, 6, 12, Math.PI); }), mTrim);
-    roll.rotation.set(Math.PI / 2, 0, 0); roll.scale.set(1, 0.72, 1); roll.position.set(0, 0.035, -0.03);
+    const roll = new THREE.Mesh(geo('cloak_roll1', function(){ return new THREE.TorusGeometry(0.25, 0.032, 6, 12, Math.PI); }), mTrim);
+    roll.rotation.set(Math.PI / 2, 0, 0); roll.scale.set(1, 0.7, 1); roll.position.set(0, 0.035, -0.025);
     g.add(roll);
     // gold clasps on the chest (local z 0.325 → sits on the chest front)
-    const mCl = smat(0xe8b64e, { em: 0xc29000, ei: 1.0, metal: 0.85, rough: 0.28 });
+    const mCl = smat(0xd8a845, { em: 0x8a5c00, ei: 0.7, metal: 0.85, rough: 0.28 });
     for(let s = -1; s <= 1; s += 2){
       const cl = new THREE.Mesh(geo('sph_0.05', function(){ return new THREE.SphereGeometry(0.05, 7, 5); }), mCl);
       cl.position.set(s * 0.2, -0.045, 0.325); cl.scale.set(1.25, 0.9, 0.55); g.add(cl);
