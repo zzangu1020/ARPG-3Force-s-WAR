@@ -981,10 +981,10 @@ function makeHouse(x, z, yaw, sc, w, d, h, fire){
   g.position.set(x, 0, z);
   g.rotation.y = yaw;
   g.scale.setScalar(sc || 1);
-  const mWood = smat(0x1b1512, { rough: 0.95 });
-  const mPlaster = smat(0x4a4038, { rough: 0.95 });
-  const mRoof = smat(0x15110f, { rough: 0.9 });
-  const mChar = smat(0x0d0b0a, { rough: 0.98 });
+  const mWood = smat(0x2b221c, { rough: 0.95 });
+  const mPlaster = smat(0x5c4e42, { rough: 0.95 });
+  const mRoof = smat(0x221a16, { rough: 0.9 });
+  const mChar = smat(0x161210, { rough: 0.98 });
   // foundation
   bx(g, smat(0x24201c, { rough: 0.95 }), w + 0.6, 0.5, d + 0.6, 0, 0.25, 0);
   // walls
@@ -1330,20 +1330,20 @@ function buildCloak(tier){
     const mC = smat(0x7c1818, { rough: 0.85, em: 0x3a0606, ei: 0.6, side: THREE.DoubleSide });
     const mD = smat(0x4d0e0e, { rough: 0.9, em: 0x240303, ei: 0.5, side: THREE.DoubleSide });
     const mTrim = smat(0xd9a441, { rough: 0.38, metal: 0.85, em: 0x6a4200, ei: 0.7, side: THREE.DoubleSide });
-    bx(g, mC, 0.84, 1.04, 0.06, 0, -0.57, -0.08, 0, 0, 0.17);
-    bx(g, mD, 0.3, 0.34, 0.06, -0.27, -1.2, -0.15, 0, 0.1, 0.2);
-    bx(g, mD, 0.25, 0.26, 0.06, 0.0, -1.16, -0.16, 0, 0.02, 0.18);
-    bx(g, mD, 0.3, 0.36, 0.06, 0.28, -1.22, -0.15, 0, -0.1, 0.2);
-    bx(g, mTrim, 0.86, 0.07, 0.075, 0.0, -0.07, -0.06, 0, 0, 0.17);
-    bx(g, mTrim, 0.07, 1.02, 0.075, -0.415, -0.57, -0.075, 0, 0, 0.17);
-    bx(g, mTrim, 0.07, 1.02, 0.075, 0.415, -0.57, -0.075, 0, 0, -0.17);
+    bx(g, mC, 0.68, 0.86, 0.055, 0, -0.47, -0.09, 0, 0, 0.15);
+    bx(g, mD, 0.24, 0.3, 0.055, -0.21, -0.99, -0.16, 0, 0.08, 0.18);
+    bx(g, mD, 0.2, 0.22, 0.055, 0.0, -0.95, -0.17, 0, 0.02, 0.16);
+    bx(g, mD, 0.24, 0.31, 0.055, 0.22, -1.0, -0.16, 0, -0.08, 0.18);
+    bx(g, mTrim, 0.7, 0.06, 0.07, 0.0, -0.07, -0.07, 0, 0, 0.15);
+    bx(g, mTrim, 0.06, 0.86, 0.07, -0.335, -0.47, -0.085, 0, 0, 0.15);
+    bx(g, mTrim, 0.06, 0.86, 0.07, 0.335, -0.47, -0.085, 0, 0, -0.15);
     // mantle roll + high collar
-    bx(g, mTrim, 0.88, 0.09, 0.13, 0, 0.03, -0.02);
-    bx(g, mC, 0.52, 0.24, 0.1, 0, 0.13, -0.13, 0, 0, -0.16);
+    bx(g, mTrim, 0.72, 0.08, 0.12, 0, 0.03, -0.02);
+    bx(g, mC, 0.46, 0.2, 0.09, 0, 0.12, -0.13, 0, 0, -0.14);
     // gold clasps on the chest
     const mCl = smat(0xe0b04a, { em: 0xbb8800, ei: 0.9, metal: 0.85, rough: 0.28 });
-    bx(g, mCl, 0.1, 0.1, 0.1, -0.31, 0.03, 0.11);
-    bx(g, mCl, 0.1, 0.1, 0.1, 0.31, 0.03, 0.11);
+    bx(g, mCl, 0.1, 0.1, 0.1, -0.28, 0.03, 0.11);
+    bx(g, mCl, 0.1, 0.1, 0.1, 0.28, 0.03, 0.11);
   }
   return g;
 }
@@ -1959,13 +1959,13 @@ function poseHero(gdt, rdt){
       bob = Math.abs(s) * 0.085;
       lean = 0.17;
       aRx = 0.35 - s * 0.8; aLx = 0.35 + s * 0.8;
-      aRz = -0.22; aLz = 0.22; eR = -0.4; eL = -0.4;
+      aRz = -0.3; aLz = 0.3; eR = -0.4; eL = -0.4;
       cloakX = 0.55 + Math.abs(s) * 0.12;
     } else {
       bob = Math.sin(hero.anim * 2) * 0.025;
       lean = 0.02;
       aRx = 0.06 + Math.sin(hero.anim * 2) * 0.03; aLx = aRx; eR = -0.15; eL = -0.15;
-      aRz = -0.24; aLz = 0.24;
+      aRz = -0.34; aLz = 0.34;
     }
   } else if(st === 'attack'){
     const DUR = hero.comboIdx === 2 ? 0.42 : 0.30;
@@ -2412,7 +2412,7 @@ function killEnemy(e){
   } else {
     AU.sfx('die');
     hero.hp = Math.min(hero.maxHp, hero.hp + 6);
-    spawnShock(e.x, e.z, 1.6, 0xff6a4a);
+    spawnShock(e.x, e.z, 1.3, 0xff6a4a);
   }
   if(e.drop){
     dropItem(e.drop.kind, e.drop.tier, e.x, e.z);
@@ -2728,7 +2728,7 @@ function poseEnemy(e, dt){
   if(e.flashT > 0){ e.flashT -= dt; e.flashOn = true; }
   for(let i = 0; i < e.mats.length; i++){
     const m = e.mats[i];
-    if(e.flashT > 0){ m.emissive.setHex(0xff4a35).convertSRGBToLinear(); m.emissiveIntensity = 1.6; }
+    if(e.flashT > 0){ m.emissive.setHex(0xff5238).convertSRGBToLinear(); m.emissiveIntensity = 0.95; }
     else if(e.wasFlash){ m.emissive.setHex(m.userData.baseEm).convertSRGBToLinear(); m.emissiveIntensity = m.userData.baseEI; }
   }
   e.wasFlash = e.flashT > 0;
@@ -2892,7 +2892,7 @@ const SLASH_GEOS = {};
 function slashGeo(arc){
   const key = 'a' + Math.round(arc * 100);
   if(!SLASH_GEOS[key]){
-    SLASH_GEOS[key] = new THREE.RingGeometry(0.42, 1.0, 30, 1, -arc / 2, arc);
+    SLASH_GEOS[key] = new THREE.RingGeometry(0.5, 1.0, 30, 1, -arc / 2, arc);
   }
   return SLASH_GEOS[key];
 }
@@ -2945,13 +2945,14 @@ function spawnSlash(x, y, z, yaw, radius, arc, color, life, rotSpeed, opacity){
       s = { mesh: m };
     }
   }
+  const op = (opacity !== undefined ? opacity : 1) * 0.5;
   s.mesh.geometry = slashGeo(arc);
   s.mesh.material.color.copy(cLin(color));
-  s.mesh.material.opacity = (opacity !== undefined ? opacity : 1);
+  s.mesh.material.opacity = op;
   s.mesh.visible = true;
   s.mesh.position.set(x, y, z);
   s.mesh.rotation.set(-Math.PI / 2, yaw - Math.PI / 2, 0);
-  s.t = 0; s.life = life || 0.22; s.rot = rotSpeed || 0; s.op = (opacity !== undefined ? opacity : 1);
+  s.t = 0; s.life = life || 0.22; s.rot = rotSpeed || 0; s.op = op;
   s.r0 = radius * 0.86; s.r1 = radius * 1.04;
   FX.slashes.push(s);
 }
@@ -2962,7 +2963,7 @@ function spawnShock(x, z, radius, color){
   if(!s){
     if(FX.shocks.length >= 14) s = FX.shocks.shift();
     else {
-      const m = new THREE.Mesh(geo('shockring', function(){ return new THREE.RingGeometry(0.8, 1.0, 44); }), new THREE.MeshBasicMaterial({ color: cLin(color), transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      const m = new THREE.Mesh(geo('shockring', function(){ return new THREE.RingGeometry(0.88, 1.0, 44); }), new THREE.MeshBasicMaterial({ color: cLin(color), transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
       m.rotation.x = -Math.PI / 2;
       m.frustumCulled = false;
       scene.add(m);
@@ -2974,7 +2975,7 @@ function spawnShock(x, z, radius, color){
   s.mesh.position.set(x, 0.07, z);
   s.mesh.rotation.set(-Math.PI / 2, 0, 0);
   s.mesh.scale.setScalar(radius * 0.3);
-  s.t = 0; s.life = 0.5; s.r0 = radius * 0.25; s.r1 = radius * 1.14; s.op = 1;
+  s.t = 0; s.life = 0.5; s.r0 = radius * 0.25; s.r1 = radius * 1.14; s.op = 0.8;
   FX.shocks.push(s);
 }
 
@@ -3262,7 +3263,7 @@ function pickupDrop(d){
   AU.sfx('pickup');
   spawnShock(d.x, d.z, 2.4, d.kind === 'heal' ? 0x6dff9a : 0xffe0a0);
   spawnSparks(d.x, 1.2, d.z, 18, 6.5, d.kind === 'heal' ? 0x8dffb0 : 0xffe0a0, 0.65);
-  G.ult.flash = Math.max(G.ult.flash, 0.2);
+  G.ult.flash = Math.max(G.ult.flash, 0.09);
   scene.remove(d.grp);
   if(d.label.parentNode) d.label.parentNode.removeChild(d.label);
   drops = drops.filter(function(x){ return x !== d; });
