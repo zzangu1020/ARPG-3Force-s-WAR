@@ -1458,7 +1458,7 @@ const HERO_PAL = (function(){
     belt: c(0x4b3322), buckle: c(0xb58d45), pouch: c(0x44321f),
     tunic: c(0x5c3b24), tunicDark: c(0x34200f), tunicHi: c(0x7a5030),
     shawl: c(0x686158), shawlDark: c(0x45413b), hood: c(0x5d574e), hoodRim: c(0x716a5f), hoodIn: c(0x1c1917),
-    skin: c(0xc9977a), skinShadow: c(0x8e6952), eye: c(0x120e0b),
+    skin: c(0xcfa084), skinShadow: c(0x9c765c), eye: c(0x120e0b),
     sleeve: c(0x3c3530), bracer: c(0x60422b), bracerStrap: c(0x34231a), hand: c(0xab7d60),
     rim: c(0xa6b8d8)
   };
@@ -1479,6 +1479,7 @@ function paintHeroGeometry(geom){
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), ax = Math.abs(x);
     const n = heroHash(x * 1.7, y * 1.7, z * 1.7);
     const n2 = heroHash(y * 3.1 + 1.3, x * 2.3, z * 1.1);
+    let faceK = 0;
     // ---- base layers by height ----
     const mantleY = 1.455 - 0.085 * clamp((ax - 0.17) / 0.12, 0, 1);
     if(y < 0.405){
@@ -1530,11 +1531,12 @@ function paintHeroGeometry(geom){
       const ex = 1 - clamp(ax / 0.068, 0, 1);
       const ey = clamp((y - 1.585) / 0.02, 0, 1) * clamp((1.716 - y) / 0.032, 0, 1);
       const edge = clamp(Math.min(1, ex * 2.5) * ey, 0, 1);
-      T.copy(P.skinShadow).lerp(P.skin, edge * (0.86 + 0.14 * n));
-      if(y > 1.675) T.lerp(P.skinShadow, 0.35);               // brow shadow
+      T.copy(P.skinShadow).lerp(P.skin, edge * (0.88 + 0.12 * n));
+      if(y > 1.675) T.lerp(P.skinShadow, 0.32);               // brow shadow
       if(y > 1.646 && y < 1.664 && ax > 0.016 && ax < 0.036 && z > 0.142) T.copy(P.eye);
+      faceK = 1;
     }
-    const k = (0.84 + 0.30 * n + 0.06 * (n2 - 0.5)) * (0.88 + 0.12 * clamp(y / 0.4, 0, 1));
+    const k = faceK ? (0.93 + 0.14 * n) : ((0.84 + 0.30 * n + 0.06 * (n2 - 0.5)) * (0.88 + 0.12 * clamp(y / 0.4, 0, 1)));
     col[i * 3] = Math.min(1, T.r * k);
     col[i * 3 + 1] = Math.min(1, T.g * k);
     col[i * 3 + 2] = Math.min(1, T.b * k);
@@ -1546,8 +1548,8 @@ function makeHeroMaterial(){
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.87, metalness: 0.10, vertexColors: true });
   m.onBeforeCompile = function(shader){
     shader.uniforms.uRimColor = { value: HERO_PAL.rim.clone() };
-    shader.uniforms.uRimPow = { value: 1.55 };
-    shader.uniforms.uRimStr = { value: 0.45 };
+    shader.uniforms.uRimPow = { value: 1.35 };
+    shader.uniforms.uRimStr = { value: 0.30 };
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>',
       '#include <common>\nuniform vec3 uRimColor;\nuniform float uRimPow;\nuniform float uRimStr;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <output_fragment>',
