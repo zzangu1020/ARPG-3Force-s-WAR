@@ -3918,26 +3918,26 @@ function runSim(dt){
   updateCamera(dt);
   updateHud(dt);
 }
-function stepGame(dt){
+function stepGame(dt, noRender){
   G.frame++;
   G.realTime += dt;
   G.time += dt;
   if(G.phase === 'intro'){ updateIntro(dt); return; }
   if(G.phase === 'title') return;
   runSim(dt);
-  if(renderer && scene && camera) renderer.render(scene, camera);
+  if(!noRender && renderer && scene && camera) renderer.render(scene, camera);
 }
 function frameLoop(now){
   requestAnimationFrame(frameLoop);
   if(G.manual) return;
   const dt = Math.min(0.05, Math.max(0.001, (now - (G.last || now)) / 1000));
   G.last = now;
-  stepGame(dt);
+  stepGame(dt, false);
 }
 function debugStep(total, n){
   n = n || Math.max(1, Math.round(total * 60));
   const dt = total / n;
-  for(let i = 0; i < n; i++) stepGame(dt);
+  for(let i = 0; i < n; i++) stepGame(dt, i < n - 1);
   return true;
 }
 function exposeDebug(){
@@ -3993,6 +3993,9 @@ function exposeDebug(){
     lights: lights,
     INTRO: INTRO,
     FX: FX,
+    IN: IN,
+    setKey: function(code, down){ if(down) IN.keys[code] = true; else delete IN.keys[code]; return true; },
+    damage: function(id, amount, opts){ for(let i = 0; i < enemies.length; i++){ if(enemies[i].id === id && !enemies[i].dead){ return dealDamage(enemies[i], amount, opts || { ignoreGuard: true }); } } return null; },
     list: function(){ return { enemies: enemies, drops: drops }; }
   };
 }
