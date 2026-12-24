@@ -1338,19 +1338,20 @@ function buildCloak(tier){
   }
   if(tier <= 0){
     // 누더기 망토 — shoulder wrap + ragged hanging strips curling around the back
-    const m = smat(0x4c4439, { rough: 0.98, side: THREE.DoubleSide });
-    const m2 = smat(0x342f28, { rough: 0.98, side: THREE.DoubleSide });
-    const m3 = smat(0x27231f, { rough: 0.98, side: THREE.DoubleSide });
-    panel(m2, 0.62, 0.22, 0, -0.04, 0, 0.15, 0.06);
-    panel(m, 0.24, 0.16, -0.2, -0.02, 0.5, 0.2, 0.05);
-    panel(m, 0.24, 0.16, 0.2, -0.02, -0.5, 0.2, 0.05);
-    panel(m, 0.23, 0.52, -0.235, -0.12, 0.34, 0.13);
-    panel(m2, 0.2, 0.64, -0.08, -0.11, 0.12, 0.15);
-    panel(m, 0.21, 0.72, 0.06, -0.105, -0.08, 0.15);
-    panel(m2, 0.22, 0.46, 0.235, -0.115, -0.34, 0.13);
-    panel(m3, 0.12, 0.16, -0.24, -0.155, 0.36, 0.18, -0.62);
-    panel(m3, 0.1, 0.14, 0.075, -0.145, -0.08, 0.2, -0.86);
-    panel(m3, 0.11, 0.15, 0.24, -0.15, -0.34, 0.18, -0.56);
+    const m = smat(0x443d34, { rough: 0.98, side: THREE.DoubleSide });
+    const m2 = smat(0x322d27, { rough: 0.98, side: THREE.DoubleSide });
+    const m3 = smat(0x26221e, { rough: 0.98, side: THREE.DoubleSide });
+    // 드리운 어깨 망토 + 등 뒤로 짧게 흘러내리는 누더기 자락 (개념화의 낡은 숄)
+    panel(m2, 0.44, 0.2, 0, -0.035, 0, 0.16, 0.03);
+    panel(m, 0.18, 0.13, -0.19, -0.025, 0.62, 0.22, 0.03);
+    panel(m, 0.18, 0.13, 0.19, -0.025, -0.62, 0.22, 0.03);
+    panel(m, 0.15, 0.36, -0.155, -0.092, 0.2, 0.1);
+    panel(m2, 0.16, 0.5, -0.035, -0.086, 0.05, 0.11);
+    panel(m, 0.16, 0.42, 0.095, -0.086, -0.08, 0.11);
+    panel(m2, 0.13, 0.32, 0.205, -0.092, -0.22, 0.1);
+    panel(m3, 0.1, 0.13, -0.16, -0.11, 0.2, 0.17, -0.44);
+    panel(m3, 0.09, 0.14, -0.02, -0.105, 0.05, 0.18, -0.61);
+    panel(m3, 0.08, 0.12, 0.1, -0.105, -0.08, 0.18, -0.51);
   } else {
     // 수호자의 붉은 망토 — long crimson cloak wrapping around, gold trim, high collar
     const mC = smat(0x8c1a18, { rough: 0.82, em: 0x5a0808, ei: 0.95, side: THREE.DoubleSide });
@@ -1719,13 +1720,13 @@ function buildKnightModel(type, variant){
   if(hb0){
     const eyeM = new THREE.MeshBasicMaterial({ color: cLin(0xff3e22), fog: false });
     for(let s = -1; s <= 1; s += 2){
-      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.026, 0.07), eyeM);
-      eye.position.set(s * 0.2, 0.335, 0.455);
-      eye.rotation.z = -s * 0.2;
+      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.02, 0.06), eyeM);
+      eye.position.set(s * 0.17, 0.335, 0.45);
+      eye.rotation.z = -s * 0.26;
       hb0.add(eye);
-      const eyeGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.08), bmat(0xff3a22, { add: true, op: 0.5, side: THREE.DoubleSide }));
-      eyeGlow.position.set(s * 0.2, 0.335, 0.5);
-      eyeGlow.rotation.z = -s * 0.2;
+      const eyeGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.055), bmat(0xff3a22, { add: true, op: 0.4, side: THREE.DoubleSide }));
+      eyeGlow.position.set(s * 0.17, 0.335, 0.492);
+      eyeGlow.rotation.z = -s * 0.26;
       hb0.add(eyeGlow);
     }
   }
