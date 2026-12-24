@@ -1682,11 +1682,17 @@ function buildKnightModel(type, variant){
   const NECK_Y = 1.2414;
   const headMeshNode = clone.getObjectByName('Knight_Head');
   const helmNode = clone.getObjectByName('Knight_Helmet');
-  if(headMeshNode && headMeshNode.parent){
-    const hp = new THREE.Group(); hp.position.set(0, NECK_Y, 0); hp.scale.setScalar(HS);
-    headMeshNode.parent.add(hp);
-    hp.add(headMeshNode);
-    headMeshNode.position.set(0, -NECK_Y, 0);
+  if(headMeshNode && headMeshNode.geometry){
+    // SkinnedMesh 는 mesh 행렬이 스키닝에 상쇄되므로, 바인드 공간 정점을 목 기준으로 직접 축소
+    const g2 = headMeshNode.geometry.clone();
+    const pa = g2.attributes.position;
+    for(let i = 0; i < pa.count; i++){
+      pa.setXYZ(i, pa.getX(i) * HS, NECK_Y + (pa.getY(i) - NECK_Y) * HS, pa.getZ(i) * HS);
+    }
+    pa.needsUpdate = true;
+    g2.computeBoundingBox(); g2.computeBoundingSphere();
+    headMeshNode.geometry = g2;
+    headMeshNode.frustumCulled = false;
   }
   if(helmNode && helmNode.parent){
     const hg = new THREE.Group(); hg.scale.setScalar(HS);
@@ -1702,7 +1708,7 @@ function buildKnightModel(type, variant){
   if(type === 'shield') bodyTint = 0x95a0b2;
   else if(type === 'boss') bodyTint = 0x7d7770;
   const bodyM = knightMakeMat(srcMat, bodyTint, bodyEm, bodyEI);
-  const faceM = knightMakeMat(srcMat, 0x2f3038, 0x000000, 0);          // helm 속 그늘진 얼굴
+  const faceM = knightMakeMat(srcMat, 0x181a22, 0x000000, 0);          // helm 속 검은 그늘
   const swordM = type === 'boss'
     ? knightMakeMat(srcMat, 0xffd25a, 0x7a4a00, 0.85)      // 황금 대검
     : knightMakeMat(srcMat, 0xb9c4d6, 0x1e3252, 0.4);       // 차가운 강철
