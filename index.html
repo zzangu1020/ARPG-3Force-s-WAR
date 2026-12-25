@@ -2716,7 +2716,7 @@ function rigApplySpec(spec){
   const act = R.actions[spec.act];
   if(!act) return;
   if(R.curTag === spec.tag && R.cur === act){
-    if(Math.abs((act.timeScale || 1) - spec.rate) > 0.001) act.timeScale = spec.rate;
+    if(act.timeScale !== spec.rate) act.timeScale = spec.rate;
     R.curRate = spec.rate;
     return;
   }
@@ -2969,7 +2969,6 @@ function poseDead(dt){
   }
   if(H.rigReady){
     if(HERO_RIG.mat) HERO_RIG.mat.emissiveIntensity = 0;
-    if(HERO_RIG.cur){ try { HERO_RIG.cur.timeScale = 0; } catch(err){} }
     H.cloak.rotation.z = 0;
   }
 }
