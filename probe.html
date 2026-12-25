@@ -1,0 +1,74 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>arpg v1.2 fbx probe</title></head>
+<body>
+<script src="three.min.js"></script>
+<script src="fflate.min.js"></script>
+<script src="FBXLoader.js"></script>
+<script>
+window.PROBE = { status: 'init', error: null };
+window.PROBE_ready = (function(){
+  const files = ['assets/hero_rigged.fbx', 'assets/anim_idle.fbx', 'assets/anim_run.fbx', 'assets/anim_combo.fbx'];
+  const loader = new THREE.FBXLoader();
+  const t0 = performance.now();
+  function load(f){
+    return new Promise(function(res, rej){
+      loader.load(f, function(g){ res({ f: f, g: g, ms: Math.round(performance.now() - t0) }); },
+        undefined, function(e){ rej(new Error(f + ' :: ' + (e && e.message || e))); });
+    });
+  }
+  window.PROBE.status = 'loading';
+  return Promise.all(files.map(load)).then(function(arr){
+    const out = { files: [], errors: [] };
+    arr.forEach(function(item){
+      const g = item.g;
+      const info = { f: item.f, ms: item.ms, children: [], meshes: 0, skinned: 0, bones: 0, boneNames: [],
+        rootPos: g.position.toArray(), rootScale: g.scale.toArray(), rootRot: g.rotation.toArray().slice(0, 3),
+        clips: [], bbox: null, mesh: null };
+      g.children.forEach(function(c){
+        info.children.push(c.type + ':"' + c.name + '" p=' + c.position.toArray().map(function(v){ return +v.toFixed(2); }).join(',') +
+          ' s=' + c.scale.toArray().map(function(v){ return +v.toFixed(3); }).join(',') +
+          ' r=' + c.rotation.toArray().slice(0, 3).map(function(v){ return +v.toFixed(3); }).join(',') + ' n=' + c.children.length);
+      });
+      g.traverse(function(o){
+        if(o.isSkinnedMesh){
+          info.skinned++; info.meshes++;
+          if(!info.mesh){
+            const geo = o.geometry;
+            info.mesh = { name: o.name, parent: o.parent ? o.parent.name : '', verts: geo.attributes.position ? geo.attributes.position.count : 0,
+              tris: geo.index ? geo.index.count / 3 : (geo.attributes.position ? geo.attributes.position.count / 3 : 0),
+              attrs: Object.keys(geo.attributes), groups: geo.groups ? geo.groups.length : 0,
+              mat: o.material ? { type: o.material.type, name: o.material.name, color: o.material.color ? o.material.color.getHexString() : '', map: !!o.material.map, vertexColors: !!o.material.vertexColors } : null,
+              morph: !!geo.morphAttributes.position, bonesPerVert: geo.attributes.skinIndex ? geo.attributes.skinIndex.itemSize : 0,
+              boundBox: geo.boundingBox ? [geo.boundingBox.min.toArray(), geo.boundingBox.max.toArray()] : null };
+          }
+        } else if(o.isMesh) info.meshes++;
+        if(o.isBone){ info.bones++; if(info.boneNames.length < 90) info.boneNames.push(o.name); }
+      });
+      g.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(g);
+      info.bbox = { min: box.min.toArray().map(function(v){ return +v.toFixed(3); }), max: box.max.toArray().map(function(v){ return +v.toFixed(3); }) };
+      (g.animations || []).forEach(function(clip){
+        const ci = { name: clip.name, dur: +clip.duration.toFixed(3), tracks: clip.tracks.length, pos: [], quatBones: 0, scale: [], other: [] };
+        clip.tracks.forEach(function(tr){
+          const nm = tr.name;
+          if(nm.indexOf('.position') >= 0){
+            const v = tr.values, n = tr.times.length;
+            let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+            for(let i = 0; i < n; i++){ for(let k = 0; k < 3; k++){ const x = v[i * 3 + k]; if(x < mn[k]) mn[k] = x; if(x > mx[k]) mx[k] = x; } }
+            ci.pos.push({ name: nm, keys: n, tFirst: +tr.times[0].toFixed(3), tLast: +tr.times[n - 1].toFixed(3), first: [v[0], v[1], v[2]].map(function(x){ return +x.toFixed(2); }), min: mn.map(function(x){ return +x.toFixed(3); }), max: mx.map(function(x){ return +x.toFixed(3); }) });
+          } else if(nm.indexOf('.quaternion') >= 0) ci.quatBones++;
+          else if(nm.indexOf('.scale') >= 0) ci.scale.push(nm);
+          else ci.other.push(nm);
+        });
+        ci.trackNamesSample = clip.tracks.slice(0, 6).map(function(t){ return t.name + '(' + t.times.length + ',' + t.getValueSize() + ')'; });
+        info.clips.push(ci);
+      });
+      out.files.push(info);
+    });
+    window.PROBE_DATA = out;
+    window.PROBE.status = 'done';
+    return out;
+  }).catch(function(e){ window.PROBE.status = 'error'; window.PROBE.error = String(e && e.stack || e); });
+})();
+</script>
+</body></html>
