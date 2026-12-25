@@ -1483,8 +1483,9 @@ const HERO_RIG = {
   loading: false, ready: false, error: '', tris: 0, mat: null, root: null, mesh: null, skel: null,
   bones: {}, clips: {}, clipKeys: [], actions: {}, cur: null, curTag: '', curName: '', curRate: 1,
   mountL: null, mountR: null, normScale: 1, rawHeight: 0, height: 0, source: '',
-  ghostCount: 0, ghostErr: ''
+  ghostCount: 0, ghostErr: '', cloakAnchor: null
 };
+const CLOAK_FLIP_Y = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
 const RIG_HERO_H = 1.78;                       // game height in metres (world)
 const RIG_RUN_GROUND = 4.2857;                 // Running clip ground speed: 3.0 m per 0.7 s (measured from FBX Hips root motion)
 const RIG_ATK_OFFSET = [0.56, 0.96, 1.62];     // Dual Weapon Combo windows: left slash / right slash / cross X slash
@@ -1728,7 +1729,7 @@ function installHeroRig(fbxRoot, clips){
     if(H.cloak.parent) H.cloak.parent.remove(H.cloak);
     const anchor = new THREE.Group();
     anchor.name = 'cloakAnchor';
-    rigBindToHeroFrame(anchor, bones.mixamorigSpine2, [0, 1.425 * k, 0.105 * k], [0, Math.PI, 0], k);
+    rigBindToHeroFrame(anchor, bones.mixamorigSpine2, [0, 1.47 * k, 0.105 * k], [0, Math.PI, 0], k);
     H.cloak.position.set(0, 0, 0); H.cloak.quaternion.set(0, 0, 0, 1); H.cloak.scale.set(1, 1, 1);
     anchor.add(H.cloak);
     HERO_RIG.cloakAnchor = anchor;
@@ -2121,6 +2122,7 @@ const CLOAKS = [
   { name: '수호자의 붉은 망토', desc: '최대 체력 +40 · 받는 피해 -15% · 이동 +8%' }
 ];
 const CD_MAX = { heavy: 6, dash: 3.5, whirl: 8, ult: 16 };
+const _qBody = new THREE.Quaternion(), _qSpine = new THREE.Quaternion();
 
 const CAMF = (function(){ const l = Math.sqrt(CAM_OFF.x*CAM_OFF.x + CAM_OFF.z*CAM_OFF.z); return { x: -CAM_OFF.x/l, z: -CAM_OFF.z/l }; })();
 const CAMR = { x: -CAMF.z, z: CAMF.x };
@@ -2720,8 +2722,7 @@ function rigAnimateHero(gdt, rdt){
   const R = HERO_RIG;
   if(!R.ready || !R.mixer) return;
   rigApplySpec(rigDesiredSpec());
-  R.mixer.update(gdt);
-  // body tilt / spin layered over the skeletal clip (keeps the v1.1 skill feel: leap flip, dash lean, flurry spin)
+  R.mixer.update(gdt);  // body tilt / spin layered over the skeletal clip (keeps the v1.1 skill feel: leap flip, dash lean, flurry spin)
   const st = hero.state;
   let lean = 0, roll = 0, spin = 0, cloakX = 0.07;   // v1.2.1: cloak rests against the back (was 0.24 → swung forward)
   if(st === 'attack'){
@@ -2761,6 +2762,14 @@ function rigAnimateHero(gdt, rdt){
   H.body.rotation.set(lean, spin, roll);
   H.cloak.rotation.x = cloakX + Math.sin(G.time * 1.7) * 0.05;
   H.cloak.rotation.z = Math.sin(G.time * 1.3) * 0.03;
+  // v1.2.1 gravity-oriented cloak anchor: the cloth hangs from the upper back (does not inherit the spine hunch),
+  // still follows the body spin/lean (H.body) so combo spins carry the cape.
+  const CA = R.cloakAnchor, SP2 = R.bones.mixamorigSpine2;
+  if(CA && SP2){
+    H.body.getWorldQuaternion(_qBody);
+    SP2.getWorldQuaternion(_qSpine);
+    CA.quaternion.copy(_qSpine.invert()).multiply(_qBody).multiply(CLOAK_FLIP_Y);
+  }
 }
 
 /* ---------------- poses ---------------- */
