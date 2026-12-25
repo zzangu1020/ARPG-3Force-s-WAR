@@ -354,6 +354,8 @@ body:not(.touch) #joyBase{ display:none; }
 <script src="three.min.js"></script>
 <script src="GLTFLoader.js"></script>
 <script src="SkeletonUtils.js"></script>
+<script src="fflate.min.js"></script>
+<script src="FBXLoader.js"></script>
 <script>
 /* =========================================================================
    잿빛 단죄 — 도적 : 첫 복수의 밤  (ARPG Demo v1.0)
@@ -1315,7 +1317,7 @@ function buildHero(){
   // ---- v1.1: real .glb hero holder + hand mounts (procedural body = fallback) ----
   H.legacyParts = body.children.filter(function(c){ return c !== H.cloak; });
   const glbHolder = new THREE.Group(); body.add(glbHolder); H.glbHolder = glbHolder;
-  H.glbLoaded = false; H.glbModel = null;
+  H.glbLoaded = false; H.glbModel = null; H.rigReady = false;
   H.glbMountR = new THREE.Group(); H.glbMountR.position.set(0.566, 0.90, 0.142); H.glbMountR.rotation.set(1.86, 0.0, -0.48);
   H.glbMountL = new THREE.Group(); H.glbMountL.position.set(-0.566, 0.90, 0.142); H.glbMountL.rotation.set(1.86, 0.0, 0.48);
   glbHolder.add(H.glbMountR); glbHolder.add(H.glbMountL);
@@ -1440,16 +1442,33 @@ function buildDagger(tier){
 }
 
 /* =========================================================================
-   02b_models.js : v1.1 real .glb assets
-     · hero_ranger.glb  — static sculpt → PBR + height/region vertex colors + moon rim
+   02b_models.js : v1.2 real assets
+     · hero_rigged.fbx  — Mixamo-rigged ShadowboundRanger (SkinnedMesh, 65 bones) → PBR + height/region vertex colors + moon rim
+     · anim_idle / anim_run / anim_combo .fbx — Mixamo motion FBX: 30fps clips extracted to assets/hero_anims.json
+       (FBXLoader + fflate parse the raw anim FBX as runtime fallback)
+     · hero_ranger.glb  — static A-pose sculpt, kept ONLY as fallback when the FBX pipeline fails
      · knight.glb       — KayKit Adventurers Knight (CC0, Kay Lousberg) → 성기사단
    ========================================================================= */
-const ASSETS = { hero: 'assets/hero_ranger.glb', knight: 'assets/knight.glb' };
+const ASSETS = {
+  hero: 'assets/hero_ranger.glb', knight: 'assets/knight.glb',
+  heroFbx: 'assets/hero_rigged.fbx',
+  animsJson: 'assets/hero_anims.json', animIdle: 'assets/anim_idle.fbx', animRun: 'assets/anim_run.fbx', animCombo: 'assets/anim_combo.fbx'
+};
 
 /* =========================================================================
-   HERO — real .glb (ShadowboundRanger)
+   HERO — v1.2 Mixamo rigged FBX (primary) + v1.1 static .glb (fallback)
    ========================================================================= */
-const HERO_MODEL = { loading: false, ready: false, error: '', tris: 0, mat: null, mesh: null };
+const HERO_MODEL = { loading: false, ready: false, error: '', tris: 0, mat: null, mesh: null };   // static .glb fallback only
+const HERO_RIG = {
+  loading: false, ready: false, error: '', tris: 0, mat: null, root: null, mesh: null, skel: null,
+  bones: {}, clips: {}, clipKeys: [], actions: {}, cur: null, curTag: '', curName: '', curRate: 1,
+  mountL: null, mountR: null, normScale: 1, rawHeight: 0, height: 0, source: '',
+  ghostCount: 0, ghostErr: ''
+};
+const RIG_HERO_H = 1.78;                       // game height in metres (world)
+const RIG_RUN_GROUND = 4.2857;                 // Running clip ground speed: 3.0 m per 0.7 s (measured from FBX Hips root motion)
+const RIG_ATK_OFFSET = [0.56, 0.96, 1.62];     // Dual Weapon Combo windows: left slash / right slash / cross X slash
+const RIG_ATK_RATE = [1.55, 1.60, 1.75];
 
 const HERO_PAL = (function(){
   function c(h){ return new THREE.Color(h).convertSRGBToLinear(); }
@@ -1562,7 +1581,102 @@ function makeHeroMaterial(){
   return m;
 }
 
+/* -------------------------------------------------------------------------
+   v1.2 loader chain:  hero_rigged.fbx (FBXLoader + fflate) + Mixamo motion clips
+                       → on ANY failure: v1.1 static hero_ranger.glb (GLTFLoader)
+   ------------------------------------------------------------------------- */
 function loadHeroModel(){
+  if(HERO_RIG.loading || HERO_RIG.ready || HERO_MODEL.loading || HERO_MODEL.ready) return;
+  if(typeof THREE.FBXLoader !== 'function'){ HERO_RIG.error = 'no-FBXLoader'; loadHeroGlbFallback(); return; }
+  HERO_RIG.loading = true;
+  const fbx = new THREE.FBXLoader();
+  const pModel = new Promise(function(res, rej){
+    fbx.load(ASSETS.heroFbx, res, undefined, function(e){ rej(new Error('hero_rigged.fbx load: ' + (e && e.message || e))); });
+  });
+  const pAnims = loadHeroAnimClips(fbx);
+  Promise.all([pModel, pAnims]).then(function(arr){
+    HERO_RIG.loading = false;
+    try { installHeroRig(arr[0], arr[1]); }
+    catch(err){
+      HERO_RIG.error = String(err && err.stack || err);
+      G.errors.push('heroRigInstall:' + HERO_RIG.error);
+      loadHeroGlbFallback();
+    }
+  }).catch(function(err){
+    HERO_RIG.loading = false;
+    HERO_RIG.error = String(err && err.message || err || 'rig-load-error');
+    G.errors.push('heroRigLoad:' + HERO_RIG.error);
+    loadHeroGlbFallback();
+  });
+}
+
+/* animation clips: compact 30fps JSON (primary, 150KB) or the raw Mixamo FBX (FBXLoader fallback) */
+function loadHeroAnimClips(fbx){
+  return new Promise(function(res, rej){
+    let settled = false;
+    function fromFbx(){
+      if(settled) return; settled = true;
+      const defs = [['idle', ASSETS.animIdle], ['run', ASSETS.animRun], ['combo', ASSETS.animCombo]];
+      const out = {}; let pending = defs.length, failed = false;
+      defs.forEach(function(d){
+        fbx.load(d[1], function(g){
+          if(failed) return;
+          if(!g.animations || !g.animations.length){ failed = true; rej(new Error('no-anim-clip:' + d[0])); return; }
+          out[d[0]] = normalizeRigClip(g.animations[0], d[0]);
+          HERO_RIG.source = 'fbx';
+          if(--pending === 0) res(out);
+        }, undefined, function(e){ if(failed) return; failed = true; rej(new Error('anim ' + d[0] + ' load: ' + (e && e.message || e))); });
+      });
+    }
+    fetch(ASSETS.animsJson).then(function(r){ if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function(j){
+      if(settled) return; settled = true;
+      HERO_RIG.source = 'json';
+      res(buildClipsFromJson(j));
+    }).catch(function(){ fromFbx(); });
+  });
+}
+
+/* float rounded quantised Int16 tracks → three KeyframeTracks (times shared per clip) */
+function buildClipsFromJson(j){
+  const out = {};
+  const keys = j.clips ? Object.keys(j.clips) : [];
+  for(let ci = 0; ci < keys.length; ci++){
+    const key = keys[ci], c = j.clips[key];
+    const times = new Float32Array(c.times.length);
+    for(let i = 0; i < c.times.length; i++) times[i] = c.times[i];
+    const tracks = [];
+    for(let ti = 0; ti < c.tracks.length; ti++){
+      const nm = c.tracks[ti][0], b64 = c.tracks[ti][1];
+      const bin = atob(b64);
+      const n = bin.length >> 1;
+      const vals = new Float32Array(n);
+      for(let q = 0; q < n; q++){
+        let v = (bin.charCodeAt(q * 2) | (bin.charCodeAt(q * 2 + 1) << 8)) & 0xffff;
+        if(v >= 0x8000) v -= 0x10000;
+        vals[q] = v / 32767;
+      }
+      if(nm.indexOf('.quaternion') >= 0) tracks.push(new THREE.QuaternionKeyframeTrack(nm, times, vals));
+      else tracks.push(new THREE.VectorKeyframeTrack(nm, times, vals));
+    }
+    out[key] = new THREE.AnimationClip(key, c.dur, tracks);
+  }
+  return out;
+}
+
+/* raw FBX clip → in-place clip (Hips X/Z root motion clamped to the first key, Y bob kept) */
+function normalizeRigClip(clip, name){
+  for(let i = 0; i < clip.tracks.length; i++){
+    const tr = clip.tracks[i];
+    if(tr.name === 'mixamorigHips.position'){
+      const v = tr.values, x0 = v[0], z0 = v[2];
+      for(let k = 0; k < tr.times.length; k++){ v[k * 3] = x0; v[k * 3 + 2] = z0; }
+    }
+  }
+  clip.name = name;
+  return clip;
+}
+
+function loadHeroGlbFallback(){
   if(HERO_MODEL.loading || HERO_MODEL.ready) return;
   if(typeof THREE.GLTFLoader !== 'function'){ HERO_MODEL.error = 'no-GLTFLoader'; return; }
   HERO_MODEL.loading = true;
@@ -1576,6 +1690,154 @@ function loadHeroModel(){
     HERO_MODEL.error = String(err && err.message || err || 'load-error');
     G.errors.push('heroLoad:' + HERO_MODEL.error);
   });
+}
+
+/* bind a helper group to a bone so that, at bind pose, it sits at heroPos (world metres) with euler orientation
+   in the hero frame and `unitScale` world size per model unit — compensates heroRoot/bone scale automatically */
+function rigBindToHeroFrame(group, bone, heroPos, euler, unitScale){
+  heroRoot.updateMatrixWorld(true);
+  const mHero = heroRoot.matrixWorld;
+  const want = new THREE.Matrix4().compose(
+    new THREE.Vector3(heroPos[0], heroPos[1], heroPos[2]),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(euler[0], euler[1], euler[2], 'XYZ')),
+    new THREE.Vector3(unitScale, unitScale, unitScale)
+  );
+  want.premultiply(mHero);
+  const local = new THREE.Matrix4().copy(bone.matrixWorld).invert().multiply(want);
+  local.decompose(group.position, group.quaternion, group.scale);
+  bone.add(group);
+}
+
+function installHeroRig(fbxRoot, clips){
+  let mesh = null;
+  fbxRoot.traverse(function(o){ if(o.isSkinnedMesh && !mesh) mesh = o; });
+  if(!mesh || !mesh.skeleton) throw new Error('hero_rigged.fbx has no SkinnedMesh/Skeleton');
+  // ---- Box3 normalisation: ~1.78 m world height, soles on y=0 ----
+  fbxRoot.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(fbxRoot);
+  const rawH = Math.max(1e-4, box.max.y - box.min.y);
+  const hs = heroRoot.scale.x || 1;
+  const s = RIG_HERO_H / (rawH * hs);
+  fbxRoot.scale.setScalar(s);
+  fbxRoot.position.set(0, -box.min.y * s, 0);
+  fbxRoot.rotation.set(0, 0, 0);
+  fbxRoot.updateMatrixWorld(true);
+  HERO_RIG.rawHeight = rawH; HERO_RIG.normScale = s; HERO_RIG.height = rawH * s * hs;
+  // ---- v1.1 dark-fantasy PBR vertex colors (bind-pose positions) + moon fresnel rim ----
+  paintHeroGeometry(mesh.geometry);
+  const mat = makeHeroMaterial();
+  mesh.material = mat; mesh.frustumCulled = false;
+  HERO_RIG.mat = mat; HERO_RIG.mesh = mesh; HERO_RIG.skel = mesh.skeleton;
+  HERO_RIG.tris = mesh.geometry.index ? mesh.geometry.index.count / 3 : mesh.geometry.attributes.position.count / 3;
+  HERO_RIG.root = fbxRoot;
+  // hide procedural fallback body (cloak / mounts stay)
+  for(let i = 0; i < H.legacyParts.length; i++) H.legacyParts[i].visible = false;
+  H.glbHolder.add(fbxRoot);
+  H.glbModel = fbxRoot;
+  // ---- bones (FBXLoader sanitises 'mixamorig:Hips' → 'mixamorigHips') ----
+  const bones = {};
+  fbxRoot.traverse(function(o){ if(o.isBone) bones[o.name] = o; });
+  HERO_RIG.bones = bones;
+  heroRoot.updateMatrixWorld(true);
+  // ---- dual daggers strapped to the REAL hand bones (A-pose grip, v1.1 look) ----
+  const k = s;   // 1 world metre in heroRoot-local units (heroRoot carries its own 1.1 scale)
+  HERO_RIG.mountR = new THREE.Group();
+  HERO_RIG.mountL = new THREE.Group();
+  if(bones.mixamorigRightHand) rigBindToHeroFrame(HERO_RIG.mountR, bones.mixamorigRightHand, [-0.545 * k, 0.925 * k, 0.100 * k], [1.86, 0, 0.48], k);
+  if(bones.mixamorigLeftHand) rigBindToHeroFrame(HERO_RIG.mountL, bones.mixamorigLeftHand, [0.545 * k, 0.925 * k, 0.100 * k], [1.86, 0, -0.48], k);
+  // ---- curved cloak anchored to the spine bone (follows torso twist / lean) ----
+  if(bones.mixamorigSpine2 && H.cloak){
+    if(H.cloak.parent) H.cloak.parent.remove(H.cloak);
+    rigBindToHeroFrame(H.cloak, bones.mixamorigSpine2, [0, 1.59 * k, -0.17 * k], [0, 0, 0], k);
+  }
+  // ---- clips + mixer ----
+  HERO_RIG.clips = clips || {};
+  HERO_RIG.mixer = new THREE.AnimationMixer(fbxRoot);
+  HERO_RIG.actions = {};
+  function mkAction(key, clipName){
+    const c = HERO_RIG.clips[clipName];
+    if(!c) return null;
+    const act = HERO_RIG.mixer.clipAction(key === clipName ? c : (c.clone ? c.clone() : c));
+    act.enabled = true;
+    HERO_RIG.actions[key] = act;
+    return act;
+  }
+  mkAction('idle', 'idle'); mkAction('run', 'run');
+  mkAction('combo0', 'combo'); mkAction('combo1', 'combo'); mkAction('combo2', 'combo');
+  mkAction('comboLand', 'combo'); mkAction('comboWhirl', 'combo'); mkAction('comboUlt', 'combo');
+  HERO_RIG.cur = null; HERO_RIG.curTag = ''; HERO_RIG.curName = '';
+  HERO_RIG.clipKeys = Object.keys(HERO_RIG.clips);
+  H.rigReady = true; HERO_RIG.ready = true;
+  if(typeof FX !== 'undefined'){ FX.rigGhostFactory = makeRigGhost; }
+  rigApplySpec({ act: 'idle', clip: 'idle', tag: 'idle', rate: 1, once: false, fade: 0.01, offset: 0 });
+  equipWeapon(hero.atkTier, true);
+  equipCloak(hero.cloakTier, true);
+}
+
+/* ---- real-silhouette ghost clone of the rigged hero (dash / leap / flurry afterimages) ---- */
+function makeRigGhost(){
+  const R = HERO_RIG;
+  if(!R.ready || !R.root || !THREE.SkeletonUtils) return null;
+  let clone = null;
+  try { clone = THREE.SkeletonUtils.clone(R.root); } catch(e){ R.ghostErr = String(e && e.message || e); return null; }
+  let gsm = null;
+  clone.traverse(function(o){ if(o.isSkinnedMesh && !gsm) gsm = o; });
+  if(!gsm || !gsm.skeleton) return null;
+  const gm = new THREE.MeshBasicMaterial({ color: cLin(0xcfe8ff), transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  clone.traverse(function(o){ if(o.isMesh){ o.material = gm; o.frustumCulled = false; o.visible = (o === gsm); } });
+  const grp = new THREE.Group();
+  grp.add(clone);
+  grp.scale.setScalar(heroRoot.scale.x || 1.1);
+  grp.visible = false;
+  scene.add(grp);
+  const src = R.skel.bones;
+  const dst = gsm.skeleton.bones;
+  const pairs = [];
+  for(let i = 0; i < src.length && i < dst.length; i++) pairs.push([src[i], dst[i]]);
+  R.ghostCount++;
+  return {
+    group: grp, mat: gm, hero: true,
+    copyPose: function(){
+      for(let i = 0; i < pairs.length; i++){
+        const a = pairs[i][0], b = pairs[i][1];
+        b.position.copy(a.position); b.quaternion.copy(a.quaternion); b.scale.copy(a.scale);
+      }
+    }
+  };
+}
+
+/* debug snapshot for verification (__arpg.rig()) */
+function rigDebugInfo(){
+  const R = HERO_RIG;
+  const out = { ready: !!R.ready, err: R.error || '', source: R.source || '', tris: Math.round(R.tris || 0),
+    rawHeight: +(R.rawHeight || 0).toFixed(3), normScale: +(R.normScale || 0).toFixed(4), height: +(R.height || 0).toFixed(3),
+    clips: R.clipKeys.slice(), clip: R.curName || '', tag: R.curTag || '', time: R.cur ? +R.cur.time.toFixed(3) : -1,
+    dur: R.cur && R.cur.getClip ? +R.cur.getClip().duration.toFixed(3) : -1, rate: R.cur ? +R.cur.timeScale.toFixed(3) : 0,
+    running: !!(R.cur && R.cur.isRunning && R.cur.isRunning()), ghostCount: R.ghostCount || 0, ghostErr: R.ghostErr || '' };
+  if(!R.ready) return out;
+  const v = new THREE.Vector3();
+  out.bones = {};
+  const bn = ['mixamorigHips', 'mixamorigSpine2', 'mixamorigHead', 'mixamorigRightHand', 'mixamorigLeftHand', 'mixamorigRightFoot', 'mixamorigLeftFoot'];
+  for(let i = 0; i < bn.length; i++){
+    const b = R.bones[bn[i]]; if(!b) continue;
+    b.getWorldPosition(v);
+    out.bones[bn[i]] = { p: [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)], q: [+b.quaternion.x.toFixed(4), +b.quaternion.y.toFixed(4), +b.quaternion.z.toFixed(4), +b.quaternion.w.toFixed(4)] };
+  }
+  function mountInfo(mk){
+    if(!mk || !mk.children.length) return null;
+    const d = mk.children[0];
+    const p = new THREE.Vector3(), tip = new THREE.Vector3(0, 0.6, 0);
+    d.getWorldPosition(p); d.localToWorld(tip);
+    return { parent: mk.parent ? mk.parent.name : '', scale: [+mk.scale.x.toFixed(3), +mk.scale.y.toFixed(3), +mk.scale.z.toFixed(3)],
+      grip: [+p.x.toFixed(3), +p.y.toFixed(3), +p.z.toFixed(3)], tip: [+tip.x.toFixed(3), +tip.y.toFixed(3), +tip.z.toFixed(3)] };
+  }
+  out.daggerR = mountInfo(R.mountR); out.daggerL = mountInfo(R.mountL);
+  if(H.cloak){
+    const p = new THREE.Vector3(); H.cloak.getWorldPosition(p);
+    out.cloak = { parent: H.cloak.parent ? H.cloak.parent.name : '', children: H.cloak.children.length, pos: [+p.x.toFixed(3), +p.y.toFixed(3), +p.z.toFixed(3)],
+      scale: [+H.cloak.scale.x.toFixed(4), +H.cloak.scale.y.toFixed(4), +H.cloak.scale.z.toFixed(4)] };
+  }
+  return out;
 }
 
 function installHeroModel(root){
@@ -1918,7 +2180,8 @@ function equipWeapon(tier, silent){
   const keys = ['L', 'R'];
   for(let i = 0; i < keys.length; i++){
     const k = keys[i];
-    const mk = H.glbLoaded ? (k === 'L' ? H.glbMountL : H.glbMountR) : (k === 'L' ? H.armL.mount : H.armR.mount);
+    const mk = H.rigReady ? (k === 'L' ? HERO_RIG.mountL : HERO_RIG.mountR)
+      : (H.glbLoaded ? (k === 'L' ? H.glbMountL : H.glbMountR) : (k === 'L' ? H.armL.mount : H.armR.mount));
     while(mk.children.length) mk.remove(mk.children[0]);
     const d = buildDagger(tier);
     mk.add(d);
@@ -2410,6 +2673,105 @@ function updateHero(gdt, rdt){
   poseHero(gdt, rdt);
 }
 
+/* =========================================================================
+   v1.2 Mixamo rig animation state machine (AnimationMixer on hero_rigged.fbx)
+     free+정지 → idle (0.2s) · free+이동 → run (0.15s, 이동 속도 비례 timeScale)
+     attack(Q/좌클릭 3연타) · whirl(Space) · ult(R) → Dual Weapon Combo (1.3~1.8×)
+     heavy(E) = 도약/낙하 run 2.7× → 착지 콤보 2.2× · dash(Shift) = run 2.5×
+   ========================================================================= */
+function rigRunRate(){
+  const spd = 6.4 * (hero.cloakTier >= 1 ? 1.08 : 1);
+  return spd / RIG_RUN_GROUND;
+}
+function rigDesiredSpec(){
+  const st = hero.state;
+  if(st === 'free'){
+    if(hero.moving) return { act: 'run', clip: 'run', tag: 'run', rate: rigRunRate(), once: false, fade: 0.15, offset: 0 };
+    return { act: 'idle', clip: 'idle', tag: 'idle', rate: 1, once: false, fade: 0.2, offset: 0 };
+  }
+  if(st === 'attack'){
+    const i = clamp(hero.comboIdx | 0, 0, 2);
+    return { act: 'combo' + i, clip: 'combo', tag: 'atk' + i, rate: RIG_ATK_RATE[i], once: true, fade: 0.08, offset: RIG_ATK_OFFSET[i] };
+  }
+  if(st === 'heavy'){
+    if(hero.t < HEAVY_FALL) return { act: 'run', clip: 'run', tag: 'heavyAir', rate: 2.7, once: false, fade: 0.1, offset: 0 };
+    return { act: 'comboLand', clip: 'combo', tag: 'heavyLand', rate: 2.2, once: true, fade: 0.05, offset: 2.42 };
+  }
+  if(st === 'dash') return { act: 'run', clip: 'run', tag: 'dash', rate: 2.5, once: false, fade: 0.06, offset: 0 };
+  if(st === 'whirl') return { act: 'comboWhirl', clip: 'combo', tag: 'whirl', rate: 1.8, once: true, fade: 0.08, offset: 0.5 };
+  if(st === 'ult') return { act: 'comboUlt', clip: 'combo', tag: 'ult', rate: 1.3, once: true, fade: 0.1, offset: 0.05 };
+  return { act: 'idle', clip: 'idle', tag: 'idle', rate: 1, once: false, fade: 0.2, offset: 0 };
+}
+function rigApplySpec(spec){
+  const R = HERO_RIG;
+  const act = R.actions[spec.act];
+  if(!act) return;
+  if(R.curTag === spec.tag && R.cur === act){
+    if(Math.abs((act.timeScale || 1) - spec.rate) > 0.001) act.timeScale = spec.rate;
+    R.curRate = spec.rate;
+    return;
+  }
+  const prev = R.cur;
+  act.reset();
+  act.enabled = true;
+  act.setLoop(spec.once ? THREE.LoopOnce : THREE.LoopRepeat, spec.once ? 1 : Infinity);
+  act.clampWhenFinished = !!spec.once;
+  act.time = spec.offset || 0;
+  act.timeScale = spec.rate;
+  act.setEffectiveTimeScale(spec.rate);
+  act.setEffectiveWeight(1);
+  act.fadeIn(spec.fade);
+  act.play();
+  if(prev && prev !== act) prev.fadeOut(Math.max(0.05, spec.fade));
+  R.cur = act; R.curTag = spec.tag; R.curName = spec.clip; R.curRate = spec.rate;
+}
+function rigAnimateHero(gdt, rdt){
+  const R = HERO_RIG;
+  if(!R.ready || !R.mixer) return;
+  rigApplySpec(rigDesiredSpec());
+  R.mixer.update(gdt);
+  // body tilt / spin layered over the skeletal clip (keeps the v1.1 skill feel: leap flip, dash lean, flurry spin)
+  const st = hero.state;
+  let lean = 0, roll = 0, spin = 0, cloakX = 0.24;
+  if(st === 'attack'){
+    const DUR = hero.comboIdx === 2 ? 0.42 : 0.30;
+    const p = clamp(hero.t / DUR, 0, 1);
+    lean = 0.08 + 0.07 * Math.sin(p * Math.PI);
+    roll = (hero.comboIdx === 1 ? 1 : -1) * 0.08 * Math.sin(p * Math.PI);
+    if(hero.comboIdx === 2) spin = easeOut(p) * Math.PI * 0.5;
+    cloakX = 0.42;
+  } else if(st === 'heavy'){
+    if(hero.t < HEAVY_RISE){
+      const p = clamp(hero.t / HEAVY_RISE, 0, 1);
+      lean = -0.32 * p; roll = Math.sin(p * 14) * 0.07; spin = easeInOut(p) * 2.4; cloakX = 0.9;
+    } else if(hero.t < HEAVY_FALL){
+      const p = clamp((hero.t - HEAVY_RISE) / (HEAVY_FALL - HEAVY_RISE), 0, 1);
+      lean = lerp(-0.32, 0.34, p); spin = 2.4 + p * 3.9; cloakX = 0.25;
+    } else {
+      const q = clamp((hero.t - HEAVY_FALL) / 0.3, 0, 1);
+      lean = lerp(0.34, 0.04, q); spin = 6.3; cloakX = 0.5;
+    }
+  } else if(st === 'dash'){
+    lean = 0.56; roll = Math.sin(hero.t * 44) * 0.06; cloakX = 1.0;
+  } else if(st === 'whirl'){
+    spin = hero.t * 26; lean = 0.12; roll = Math.sin(hero.t * 26) * 0.1; cloakX = 0.85;
+  } else if(st === 'ult'){
+    if(hero.t < 0.55){
+      const p = hero.t / 0.55;
+      lean = 0.28 * p; spin = p * 3.2; roll = Math.sin(hero.t * 46) * 0.03; cloakX = 0.3;
+    } else {
+      spin = 3.2 + (hero.t - 0.55) * 16; lean = 0.08; roll = Math.sin(hero.t * 33) * 0.09; cloakX = 1.1;
+    }
+  } else if(st === 'free'){
+    if(hero.moving) cloakX = 0.58;
+    if(hero.hurtT > 0){ const hp = clamp(hero.hurtT / 0.55, 0, 1); lean -= 0.26 * hp; roll += Math.sin(G.time * 64) * 0.15 * hp; }
+  }
+  H.body.position.set(0, 0, 0);
+  H.body.rotation.set(lean, spin, roll);
+  H.cloak.rotation.x = cloakX + Math.sin(G.time * 1.7) * 0.05;
+  H.cloak.rotation.z = Math.sin(G.time * 1.3) * 0.03;
+}
+
 /* ---------------- poses ---------------- */
 function poseHero(gdt, rdt){
   const b = H.body, t = G.time;
@@ -2559,8 +2921,13 @@ function poseHero(gdt, rdt){
       H.glbModel.scale.set(1, 1 + br, 1);
     }
   }
-  if(HERO_MODEL.mat){
-    const gm = HERO_MODEL.mat;
+  // ---- v1.2 Mixamo rigged FBX : clip state machine + body tilt/spin + cloak sway ----
+  if(H.rigReady){
+    rigAnimateHero(gdt, rdt);
+  }
+  const heroMat = H.rigReady ? HERO_RIG.mat : HERO_MODEL.mat;
+  if(heroMat){
+    const gm = heroMat;
     if(hero.dead){ gm.emissive.setHex(0x000000); gm.emissiveIntensity = 0; }
     else if(hero.hurtT > 0){
       gm.emissive.setHex(0xff4a2a).convertSRGBToLinear();
@@ -2590,6 +2957,11 @@ function poseDead(dt){
     const k = e * 0.5;
     H.glbMountR.rotation.set(1.86 - k, 0, -0.48 - k);
     H.glbMountL.rotation.set(1.86 - k, 0, 0.48 + k);
+  }
+  if(H.rigReady){
+    if(HERO_RIG.mat) HERO_RIG.mat.emissiveIntensity = 0;
+    if(HERO_RIG.cur){ try { HERO_RIG.cur.timeScale = 0; } catch(err){} }
+    H.cloak.rotation.z = 0;
   }
 }
 
@@ -3567,6 +3939,10 @@ function spawnShock(x, z, radius, color){
 
 /* ---------------- afterimage ghost ---------------- */
 function makeHeroGhost(){
+  if(FX.rigGhostFactory){
+    const hg = FX.rigGhostFactory();
+    if(hg) return hg;
+  }
   const m = new THREE.MeshBasicMaterial({ color: cLin(0xcfe8ff), transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
   const mesh = new THREE.Mesh(FX.heroGhostGeo, m);
   mesh.frustumCulled = false;
@@ -3576,17 +3952,21 @@ function makeHeroGhost(){
   return { group: grp, mat: m, hero: true };
 }
 function spawnGhost(x, z, yaw, y, color, life, gltf){
-  if(gltf && FX.heroGhostGeo && FX.ghosts.length < 10){
+  const heroGhost = !!(gltf && (FX.heroGhostGeo || FX.rigGhostFactory));
+  if(heroGhost && FX.ghosts.length < (FX.rigGhostFactory ? 6 : 10)){
     let hg = FX.heroGhostFree.pop();
     if(!hg) hg = makeHeroGhost();
-    hg.mat.color.copy(cLin(color));
-    hg.mat.opacity = 0.5;
-    hg.group.visible = true;
-    hg.group.position.set(x, y || 0, z);
-    hg.group.rotation.set(0.18, yaw, 0);
-    hg.t = 0; hg.life = life || 0.32;
-    FX.ghosts.push(hg);
-    return;
+    if(hg){
+      if(hg.copyPose) hg.copyPose();
+      hg.mat.color.copy(cLin(color));
+      hg.mat.opacity = 0.5;
+      hg.group.visible = true;
+      hg.group.position.set(x, y || 0, z);
+      hg.group.rotation.set(0.18, yaw, 0);
+      hg.t = 0; hg.life = life || 0.32;
+      FX.ghosts.push(hg);
+      return;
+    }
   }
   let g = FX.ghostFree.pop();
   if(!g){
@@ -4565,7 +4945,9 @@ function exposeDebug(){
         boss: boss ? { hp: Math.round(boss.hp), maxHp: boss.maxHp, phase: boss.phase, state: boss.state } : null,
         timeScale: r1(G.timeScale), paused: !!G.manual, touchUI: G.touchUI, vw: G.vw, vh: G.vh, frame: G.frame,
         errors: G.errors.slice(), consoleErrors: G.consoleErrors.slice(),
-        heroLoaded: !!(H && H.glbLoaded), heroErr: HERO_MODEL.error || '', heroTris: Math.round(HERO_MODEL.tris || 0),
+        heroLoaded: !!(H && (H.rigReady || H.glbLoaded)), heroErr: (HERO_RIG.error || HERO_MODEL.error || ''), heroTris: Math.round((H.rigReady ? HERO_RIG.tris : HERO_MODEL.tris) || 0),
+        heroRiggedLoaded: !!(H && H.rigReady), heroRigErr: HERO_RIG.error || '', heroRigTris: Math.round(HERO_RIG.tris || 0), heroAnimSource: HERO_RIG.source || '',
+        heroClip: HERO_RIG.curTag || '', heroClipName: HERO_RIG.curName || '', heroClipT: HERO_RIG.cur ? +HERO_RIG.cur.time.toFixed(3) : -1, heroClipRate: HERO_RIG.cur ? +HERO_RIG.cur.timeScale.toFixed(2) : 0,
         knightReady: KNIGHT.ready, knightErr: KNIGHT.error || '', knightClips: KNIGHT.names.length,
         enemyModels: enemies.map(function(e){ return { type: e.type, variant: e.variant, gltf: !!(e.parts && e.parts.gltf), clip: (e.parts && e.parts.animTag) || '', dead: e.dead }; })
       };
@@ -4597,6 +4979,7 @@ function exposeDebug(){
     forceWave: function(i){ clearEnemies(); G.waveIndex = i; G.waveState = 'pre'; G.waveT = 0.05; G.pending = []; updateWaveHud(); return this.state(); },
     teleport: function(x, z){ hero.x = x; hero.z = z; return this.state(); },
     render: function(){ if(renderer && scene && camera) renderer.render(scene, camera); return true; },
+    rig: function(){ return rigDebugInfo(); },
     audio: function(){ return { ready: AU.ready, on: AU.on, stage: AU.stage, state: AU.ctx ? AU.ctx.state : 'none' }; },
     scene: function(){ return scene; },
     camera3: function(){ return camera; },
@@ -4609,9 +4992,11 @@ function exposeDebug(){
     damage: function(id, amount, opts){ for(let i = 0; i < enemies.length; i++){ if(enemies[i].id === id && !enemies[i].dead){ return dealDamage(enemies[i], amount, opts || { ignoreGuard: true }); } } return null; },
     model: function(){
       return {
-        heroLoaded: !!(H && H.glbLoaded), heroErr: HERO_MODEL.error || '', heroTris: HERO_MODEL.tris,
-        heroMats: H && H.glbModel ? 1 : 0, heroLegacyHidden: !!(H && H.legacyParts && !H.legacyParts[0].visible),
-        daggerMountR: H && H.glbMountR ? H.glbMountR.children.length : -1, daggerMountL: H && H.glbMountL ? H.glbMountL.children.length : -1,
+        heroLoaded: !!(H && (H.rigReady || H.glbLoaded)), heroErr: (HERO_RIG.error || HERO_MODEL.error || ''), heroTris: H.rigReady ? HERO_RIG.tris : HERO_MODEL.tris,
+        heroRiggedLoaded: !!(H && H.rigReady), heroRigErr: HERO_RIG.error || '', heroAnimSource: HERO_RIG.source || '',
+        heroMats: H && H.rigReady ? 1 : (H && H.glbModel ? 1 : 0), heroLegacyHidden: !!(H && H.legacyParts && !H.legacyParts[0].visible),
+        daggerMountR: (H && (H.rigReady ? HERO_RIG.mountR : H.glbMountR)) ? (H.rigReady ? HERO_RIG.mountR : H.glbMountR).children.length : -1,
+        daggerMountL: (H && (H.rigReady ? HERO_RIG.mountL : H.glbMountL)) ? (H.rigReady ? HERO_RIG.mountL : H.glbMountL).children.length : -1,
         cloakChildren: H && H.cloak ? H.cloak.children.length : -1, cloakLight: !!(H && H.cloakLight),
         knightReady: KNIGHT.ready, knightErr: KNIGHT.error || '', knightClips: KNIGHT.names,
         enemies: enemies.map(function(e){
