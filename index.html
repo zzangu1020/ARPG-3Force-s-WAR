@@ -1590,9 +1590,7 @@ function loadHeroModel(){
   if(typeof THREE.FBXLoader !== 'function'){ HERO_RIG.error = 'no-FBXLoader'; loadHeroGlbFallback(); return; }
   HERO_RIG.loading = true;
   const fbx = new THREE.FBXLoader();
-  const pModel = new Promise(function(res, rej){
-    fbx.load(ASSETS.heroFbx, res, undefined, function(e){ rej(new Error('hero_rigged.fbx load: ' + (e && e.message || e))); });
-  });
+  const pModel = fetchBinary(ASSETS.heroFbx).then(function(buf){ return fbx.parse(buf, ''); });
   const pAnims = loadHeroAnimClips(fbx);
   Promise.all([pModel, pAnims]).then(function(arr){
     HERO_RIG.loading = false;
@@ -1610,7 +1608,18 @@ function loadHeroModel(){
   });
 }
 
-/* animation clips: compact 30fps JSON (primary, 150KB) or the raw Mixamo FBX (FBXLoader fallback) */
+/* binary fetch with one retry (slow / flaky links) */
+function fetchBinary(url, retried){
+  return fetch(url).then(function(r){
+    if(!r.ok) throw new Error('HTTP ' + r.status + ' ' + url);
+    return r.arrayBuffer();
+  }).catch(function(err){
+    if(retried) throw err;
+    return fetchBinary(url, true);
+  });
+}
+
+/* animation clips: compact 30fps JSON (primary, 150KB) or the raw Mixamo FBX (FBXLoader parse fallback) */
 function loadHeroAnimClips(fbx){
   return new Promise(function(res, rej){
     let settled = false;
@@ -1619,13 +1628,13 @@ function loadHeroAnimClips(fbx){
       const defs = [['idle', ASSETS.animIdle], ['run', ASSETS.animRun], ['combo', ASSETS.animCombo]];
       const out = {}; let pending = defs.length, failed = false;
       defs.forEach(function(d){
-        fbx.load(d[1], function(g){
+        fetchBinary(d[1]).then(function(buf){ return fbx.parse(buf, ''); }).then(function(g){
           if(failed) return;
           if(!g.animations || !g.animations.length){ failed = true; rej(new Error('no-anim-clip:' + d[0])); return; }
           out[d[0]] = normalizeRigClip(g.animations[0], d[0]);
           HERO_RIG.source = 'fbx';
           if(--pending === 0) res(out);
-        }, undefined, function(e){ if(failed) return; failed = true; rej(new Error('anim ' + d[0] + ' load: ' + (e && e.message || e))); });
+        }).catch(function(e){ if(failed) return; failed = true; rej(new Error('anim ' + d[0] + ' load: ' + (e && e.message || e))); });
       });
     }
     fetch(ASSETS.animsJson).then(function(r){ if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function(j){
