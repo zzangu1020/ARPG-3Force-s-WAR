@@ -24,10 +24,53 @@ window.PROBE_ready = (function(){
       if(it.g.animations && it.g.animations.length){ mixer = new THREE.AnimationMixer(it.g); const act = mixer.clipAction(it.g.animations[0]); act.play(); }
       return mixer;
     });
+    try { buildExtractDownload(); } catch(e){ window.PROBE.extractErr = String(e && e.stack || e); }
     window.PROBE.status = 'done';
     return true;
   }).catch(function(e){ window.PROBE.status = 'error'; window.PROBE.error = String(e && e.stack || e); });
 })();
+
+function buildExtractDownload(){
+  const FPS = 30;
+  function toB64(i16){ const u8 = new Uint8Array(i16.buffer, i16.byteOffset, i16.byteLength); let s = ''; const CH = 0x8000; for(let i = 0; i < u8.length; i += CH) s += String.fromCharCode.apply(null, u8.subarray(i, i + CH)); return btoa(s); }
+  function extract(fi, name){
+    const clip = P2RAW[fi].g.animations[0];
+    const dur = clip.duration;
+    const n = Math.round(dur * FPS);
+    const times = []; for(let i = 0; i <= n; i++) times.push(i < n ? +(i / FPS).toFixed(5) : +dur.toFixed(5));
+    const tracks = [];
+    clip.tracks.forEach(function(tr){
+      const interp = tr.createInterpolant();
+      const vs = tr.getValueSize();
+      const vals = new Int16Array((n + 1) * vs);
+      let firstX = 0, firstZ = 0;
+      for(let i = 0; i <= n; i++){
+        const buf = interp.evaluate(times[i]);
+        if(i === 0){ firstX = buf[0]; firstZ = buf[2]; }
+        for(let k = 0; k < vs; k++){
+          let v = buf[k];
+          if(tr.name === 'mixamorigHips.position' && vs === 3){ if(k === 0) v = firstX; if(k === 2) v = firstZ; }
+          vals[i * vs + k] = Math.max(-32767, Math.min(32767, Math.round(v * 32767)));
+        }
+      }
+      tracks.push([ tr.name, toB64(vals) ]);
+    });
+    return { name: name, dur: +dur.toFixed(4), n: n, fps: FPS, times: times, tracks: tracks };
+  }
+  const out = { version: 'v1.2', fps: FPS, quant: 32767, source: 'mixamo FBXLoader r147 extraction', clips: {} };
+  out.clips.idle = extract(1, 'idle');
+  out.clips.run = extract(2, 'run');
+  out.clips.combo = extract(3, 'combo');
+  const json = JSON.stringify(out);
+  window.__EXTRACT_JSON = json;
+  const blob = new Blob([json], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'hero_anims.json'; a.textContent = 'download hero_anims.json (' + json.length + ' chars)';
+  a.style.cssText = 'position:fixed;left:20px;top:20px;z-index:9999;font-size:20px;padding:10px;background:#fff;color:#000';
+  document.body.appendChild(a);
+  window.PROBE.extractLen = json.length;
+  window.PROBE.extractInfo = { idleN: out.clips.idle.n, runN: out.clips.run.n, comboTracks: out.clips.combo.tracks.length };
+}
 
 window.P2 = {
   boneMap: function(fi){ const m = {}; P2RAW[fi].g.traverse(function(o){ if(o.isBone) m[o.name] = o; }); return m; },
