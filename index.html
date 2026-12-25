@@ -891,9 +891,15 @@ function initThree(){
   lights.ember.position.set(14, 5, 10);
   scene.add(lights.ember);
   lights.moonBase = { color: lights.moon.color.clone(), intensity: lights.moon.intensity };
-  lights.hero = new THREE.PointLight(0xffd2a4, 1.75, 11, 1.5);
-  lights.hero.position.set(HERO_HOME.x - 2.5, 5.0, HERO_HOME.z + 3.0);
+  // v1.2.1: hero point light toned down (warm orange sheen made the matte sculpt look greasy) and moved behind-left as a soft warm rim;
+  // a cool moon fill from the camera side now carries the matte folds of the ash sculpt.
+  lights.hero = new THREE.PointLight(0xe8dcd0, 0.55, 8.5, 1.8);
+  lights.hero.position.set(HERO_HOME.x - 3.0, 5.4, HERO_HOME.z - 2.2);
   scene.add(lights.hero);
+  lights.fill = new THREE.DirectionalLight(0x9fb2da, 0.78);
+  lights.fill.position.set(7, 9, 14);
+  scene.add(lights.fill);
+  lights.fillBase = { color: lights.fill.color.clone(), intensity: lights.fill.intensity };
   lights.ult = new THREE.PointLight(0xff4020, 0, 20, 1.5);
   scene.add(lights.ult);
 
@@ -1338,6 +1344,7 @@ function makeCloakMesh(o){
       const u = c / cols, xn = u * 2 - 1;
       let x = xn * half;
       let yy = -v * o.len;
+      if(o.saddle) yy -= o.saddle * xn * xn * Math.max(0, 1 - v * 2.4);   // v1.2.1: slopes down over the shoulders
       if(o.ragged && r === rows){
         const h = heroHash(c * 3.3 + (o.seed || 1), 1.7, 2.1);
         yy -= 0.03 + 0.11 * h + ((c % 2 === 0) ? 0.05 : -0.035);
@@ -1362,34 +1369,29 @@ function makeCloakMesh(o){
 function buildCloak(tier){
   const g = new THREE.Group();
   if(tier <= 0){
-    // 누더기 망토 — 어깨를 덮는 짧은 숄 + 등 뒤로 흘러내리는 누더기 자락
-    const m = smat(0x3a3631, { rough: 0.98, side: THREE.DoubleSide });
-    const m2 = smat(0x282522, { rough: 0.98, side: THREE.DoubleSide });
-    g.add(makeCloakMesh({ mat: m, cols: 8, rows: 6, wTop: 0.46, wBot: 0.64, len: 0.66, zBack: -0.02, wrap: 0.25, flare: 0.07, ripple: 0.022, ragged: true, seed: 2 }));
-    // shoulder mantle roll (sits on the shoulders, behind the neck)
-    const roll = new THREE.Mesh(geo('cloak_roll0', function(){ return new THREE.TorusGeometry(0.235, 0.045, 6, 12, Math.PI); }), m2);
-    roll.rotation.set(Math.PI / 2, 0, 0); roll.scale.set(1, 0.68, 1); roll.position.set(0, 0.025, -0.02);
+    // 누더기 망토 — 매트 차콜 애쉬(#23262c), 어깨에 붙는 짧은 숄 + 등 뒤 누더기 자락
+    const m = smat(0x23262c, { rough: 0.97, metal: 0.02, side: THREE.DoubleSide });
+    const m2 = smat(0x1a1c21, { rough: 0.97, metal: 0.02, side: THREE.DoubleSide });
+    g.add(makeCloakMesh({ mat: m, cols: 8, rows: 6, wTop: 0.40, wBot: 0.62, len: 0.66, zBack: -0.04, wrap: 0.165, flare: 0.06, ripple: 0.018, saddle: 0.055, ragged: true, seed: 2 }));
+    // slim shoulder roll resting on the shoulder line
+    const roll = new THREE.Mesh(geo('cloak_roll0', function(){ return new THREE.TorusGeometry(0.165, 0.024, 6, 12, Math.PI); }), m2);
+    roll.rotation.set(Math.PI / 2, 0, 0); roll.scale.set(1, 0.6, 1); roll.position.set(0, -0.012, 0.015);
     g.add(roll);
   } else {
-    // 수호자의 붉은 망토 — 금테 두른 붉은 긴 망토(발광) + 하이칼라 + 가슴 금장식
-    const mC = smat(0x8c1a18, { rough: 0.8, em: 0x5a0808, ei: 0.95, side: THREE.DoubleSide });
-    const mTrim = smat(0xc79a3c, { rough: 0.38, metal: 0.8, em: 0x5a3a00, ei: 0.75, side: THREE.DoubleSide });
-    const mDark = smat(0x5a100f, { rough: 0.88, em: 0x320404, ei: 0.8, side: THREE.DoubleSide });
-    // gold border layer (same drape, slightly larger & 2cm behind) + crimson cloth in front
-    g.add(makeCloakMesh({ mat: mTrim, cols: 10, rows: 10, wTop: 0.58, wBot: 0.98, len: 1.24, zBack: -0.05, wrap: 0.25, flare: 0.17, ripple: 0.024, ragged: true, seed: 3, border: true }));
-    g.add(makeCloakMesh({ mat: mC, cols: 10, rows: 10, wTop: 0.52, wBot: 0.88, len: 1.17, zBack: -0.072, wrap: 0.25, flare: 0.17, ripple: 0.024, ragged: true, seed: 3 }));
-    // modest high collar (stays below the head)
-    bx(g, mDark, 0.42, 0.12, 0.09, 0, 0.07, -0.075, 0, 0, -0.28);
-    bx(g, mTrim, 0.44, 0.028, 0.1, 0, 0.132, -0.094, 0, 0, -0.28);
-    // shoulder mantle roll
-    const roll = new THREE.Mesh(geo('cloak_roll1', function(){ return new THREE.TorusGeometry(0.25, 0.032, 6, 12, Math.PI); }), mTrim);
-    roll.rotation.set(Math.PI / 2, 0, 0); roll.scale.set(1, 0.7, 1); roll.position.set(0, 0.035, -0.025);
+    // 수호자의 붉은 망토 — 딥 버건디/크림슨(#761b22, 무광) + 얇은 앤틱 골드 테두리(#9a7b3c), 슬림한 앤틱 브론즈 클립
+    const mC = smat(0x761b22, { rough: 0.88, metal: 0.04, em: 0x1a0305, ei: 0.35, side: THREE.DoubleSide });
+    const mTrim = smat(0x9a7b3c, { rough: 0.62, metal: 0.55, em: 0x1a1204, ei: 0.15, side: THREE.DoubleSide });
+    const mCl = smat(0x8a6c38, { rough: 0.66, metal: 0.55, em: 0x120c03, ei: 0.12 });
+    // thin antique-gold border strip (same drape, slightly larger & 1.5cm behind) + crimson cloth
+    g.add(makeCloakMesh({ mat: mTrim, cols: 10, rows: 10, wTop: 0.425, wBot: 0.645, len: 1.185, zBack: -0.054, wrap: 0.17, flare: 0.095, ripple: 0.02, saddle: 0.055, ragged: true, seed: 3, border: true }));
+    g.add(makeCloakMesh({ mat: mC, cols: 10, rows: 10, wTop: 0.40, wBot: 0.61, len: 1.16, zBack: -0.066, wrap: 0.165, flare: 0.095, ripple: 0.02, saddle: 0.055, ragged: true, seed: 3 }));
+    // slim matte antique-bronze shoulder roll + two small shoulder clasps (replaces the thick floating gold collar)
+    const roll = new THREE.Mesh(geo('cloak_roll1', function(){ return new THREE.TorusGeometry(0.168, 0.016, 6, 12, Math.PI); }), mCl);
+    roll.rotation.set(Math.PI / 2, 0, 0); roll.scale.set(1, 0.6, 1); roll.position.set(0, -0.012, 0.02);
     g.add(roll);
-    // gold clasps on the chest (local z 0.325 → sits on the chest front)
-    const mCl = smat(0xd8a845, { em: 0x8a5c00, ei: 0.7, metal: 0.85, rough: 0.28 });
     for(let s = -1; s <= 1; s += 2){
-      const cl = new THREE.Mesh(geo('sph_0.05', function(){ return new THREE.SphereGeometry(0.05, 7, 5); }), mCl);
-      cl.position.set(s * 0.2, -0.045, 0.325); cl.scale.set(1.25, 0.9, 0.55); g.add(cl);
+      const cl = new THREE.Mesh(geo('sph_0.034', function(){ return new THREE.SphereGeometry(0.034, 7, 5); }), mCl);
+      cl.position.set(s * 0.175, -0.04, 0.095); cl.scale.set(1.15, 0.9, 0.5); g.add(cl);
     }
   }
   return g;
@@ -1399,43 +1401,57 @@ function buildDagger(tier){
   const g = new THREE.Group();
   function blade(m, r, h, x, y, z, rz, zScale){
     const c = cone(g, m, r, h, 4, x, y, z, 0, Math.PI / 4, rz || 0);
-    c.scale.z = zScale || 0.34;
+    c.scale.z = zScale || 0.26;
     return c;
   }
+  function grip(mLeather, mBand, len, r){
+    r = r || 0.018;
+    cyl(g, mLeather, r, r * 1.1, len, 6, 0, -len * 0.5 - 0.01, 0);
+    if(mBand){
+      cyl(g, mBand, r * 1.18, r * 1.18, 0.016, 6, 0, -len * 0.28, 0);
+      cyl(g, mBand, r * 1.18, r * 1.18, 0.016, 6, 0, -len * 0.66, 0);
+    }
+  }
   if(tier <= 0){
-    // 녹슨 쌍단검 — short, dull, rusted leaf blade
-    const mB = smat(0x5e5147, { rough: 0.52, metal: 0.72 });
-    const mE = smat(0x8a7a68, { rough: 0.4, metal: 0.8 });
-    const mR = smat(0x3a2b1d, { rough: 0.9, metal: 0.1 });
-    bx(g, mR, 0.05, 0.2, 0.05, 0, -0.1, 0);
-    bx(g, mR, 0.075, 0.035, 0.065, 0, -0.215, 0);
-    bx(g, mB, 0.155, 0.036, 0.06, 0, 0.025, 0);
-    blade(mB, 0.064, 0.5, 0, 0.29, 0);
-    blade(mE, 0.02, 0.44, -0.022, 0.28, 0.012, 0, 0.52);
+    // 녹슨 쌍단검 — slim dark matte steel (#565b62, metal 0.72 / rough 0.48), dark leather grip, thin guard
+    const mB = smat(0x565b62, { rough: 0.48, metal: 0.72 });
+    const mE = smat(0x7c838b, { rough: 0.38, metal: 0.80 });
+    const mG = smat(0x3f4349, { rough: 0.55, metal: 0.70 });
+    const mR = smat(0x221d1a, { rough: 0.92, metal: 0.04 });
+    const mBand = smat(0x2e2620, { rough: 0.88, metal: 0.05 });
+    grip(mR, mBand, 0.185, 0.018);
+    cyl(g, mG, 0.024, 0.02, 0.03, 6, 0, -0.212, 0);
+    bx(g, mG, 0.115, 0.019, 0.038, 0, 0.012, 0);
+    blade(mB, 0.046, 0.50, 0, 0.275, 0, 0, 0.26);
+    blade(mE, 0.016, 0.44, 0.018, 0.262, 0.006, 0, 0.42);
   } else if(tier === 1){
-    // 강철 흑요 단검 — dark obsidian steel, longer, cold blue glowing edge
-    const mB = smat(0x2b3340, { rough: 0.24, metal: 0.94 });
-    const mE = smat(0xa8dcff, { em: 0x55b6ff, ei: 1.25, rough: 0.3, metal: 0.5 });
-    const mG = smat(0x8e9bb0, { rough: 0.3, metal: 0.9 });
-    bx(g, smat(0x1a1c22, { rough: 0.8 }), 0.055, 0.24, 0.055, 0, -0.11, 0);
-    bx(g, mG, 0.21, 0.04, 0.075, 0, 0.035, 0);
-    bx(g, mG, 0.07, 0.06, 0.06, 0, -0.245, 0);
-    blade(mB, 0.082, 0.72, 0, 0.41, 0);
-    blade(mE, 0.032, 0.68, 0.036, 0.4, 0.008, 0, 0.5);
+    // 강철 흑요 단검 — cold obsidian blade (#1d222b) + thin silver edge (subtle cold glow)
+    const mB = smat(0x1d222b, { rough: 0.36, metal: 0.86 });
+    const mE = smat(0xc7d2e2, { rough: 0.30, metal: 0.85, em: 0x35506e, ei: 0.32 });
+    const mG = smat(0x353b45, { rough: 0.44, metal: 0.84 });
+    const mR = smat(0x1a1716, { rough: 0.92, metal: 0.04 });
+    const mBand = smat(0x262220, { rough: 0.88, metal: 0.05 });
+    grip(mR, mBand, 0.21, 0.019);
+    cyl(g, mG, 0.025, 0.021, 0.032, 6, 0, -0.24, 0);
+    bx(g, mG, 0.145, 0.020, 0.042, 0, 0.014, 0);
+    blade(mB, 0.052, 0.70, 0, 0.385, 0, 0, 0.24);
+    blade(mE, 0.019, 0.65, 0.027, 0.372, 0.005, 0, 0.42);
   } else {
-    // 혈빛 성물 단검 — curved crimson relic blade w/ aura
-    const mB = smat(0x7d1418, { rough: 0.28, metal: 0.78, em: 0xd01010, ei: 1.0 });
-    const mE = smat(0xffb08a, { em: 0xff4a2a, ei: 1.7, rough: 0.3, metal: 0.3 });
-    const mG = smat(0xe6b44c, { rough: 0.28, metal: 0.9, em: 0x7a4a00, ei: 0.8 });
-    bx(g, smat(0x2c0b0d, { rough: 0.7 }), 0.06, 0.28, 0.06, 0, -0.13, 0);
-    bx(g, mG, 0.26, 0.05, 0.09, 0, 0.045, 0);
-    bx(g, mG, 0.08, 0.08, 0.075, 0, -0.29, 0);
-    blade(mB, 0.085, 0.56, 0.035, 0.33, 0, 0.1);
-    blade(mB, 0.072, 0.5, -0.035, 0.75, 0, -0.34);
-    blade(mE, 0.035, 0.5, 0.085, 0.33, 0.012, 0.1, 0.5);
-    blade(mE, 0.032, 0.46, 0.006, 0.76, 0.012, -0.34, 0.5);
-    const aura = new THREE.Mesh(geo('plane1x1', function(){ return new THREE.PlaneGeometry(1, 1); }), bmat(0xff3a20, { add: true, op: 0.32, side: THREE.DoubleSide }));
-    aura.scale.set(0.5, 1.35, 1); aura.position.set(0, 0.5, 0); g.add(aura);
+    // 혈빛 성물 단검 — deep crimson metal (#6f1418) + muted red edge, antique dark-gold/bronze guard (no neon yellow)
+    const mB = smat(0x6f1418, { rough: 0.36, metal: 0.80, em: 0x7a0e10, ei: 0.55 });
+    const mE = smat(0xe0a892, { rough: 0.32, metal: 0.35, em: 0xb02a1e, ei: 0.9 });
+    const mG = smat(0x7f6436, { rough: 0.55, metal: 0.80, em: 0x2a1c06, ei: 0.22 });
+    const mR = smat(0x1b1314, { rough: 0.92, metal: 0.04 });
+    const mBand = smat(0x2c2020, { rough: 0.88, metal: 0.05 });
+    grip(mR, mBand, 0.225, 0.019);
+    cyl(g, mG, 0.028, 0.022, 0.036, 6, 0, -0.256, 0);
+    bx(g, mG, 0.148, 0.022, 0.044, 0, 0.015, 0);
+    blade(mB, 0.054, 0.54, 0.028, 0.32, 0, 0.10, 0.24);
+    blade(mB, 0.047, 0.50, -0.030, 0.735, 0, -0.32, 0.24);
+    blade(mE, 0.021, 0.49, 0.066, 0.305, 0.008, 0.10, 0.42);
+    blade(mE, 0.019, 0.45, 0.002, 0.745, 0.008, -0.32, 0.42);
+    const aura = new THREE.Mesh(geo('plane1x1', function(){ return new THREE.PlaneGeometry(1, 1); }), bmat(0xc22a1c, { add: true, op: 0.22, side: THREE.DoubleSide }));
+    aura.scale.set(0.42, 1.2, 1); aura.position.set(0, 0.5, 0); g.add(aura);
     g.userData.aura = aura;
   }
   return g;
@@ -1456,7 +1472,11 @@ const ASSETS = {
 };
 
 /* =========================================================================
-   HERO — v1.2 Mixamo rigged FBX (primary) + v1.1 static .glb (fallback)
+   HERO — v1.2.1 Mixamo rigged FBX (primary) + v1.1 static .glb (fallback)
+   v1.2.1: no UVs in the source sculpt → the old (x,y,z) heuristic painted skin/brown/
+   buckle blotches ("peeling rubber doll"). Now ONE clean matte ash sculpt:
+   bind-pose vertical gradient only (soles #17191d → torso #2b2e35 → hood #3a3f47),
+   roughness 0.92 / metalness 0.08, cool silver fresnel rim via onBeforeCompile.
    ========================================================================= */
 const HERO_MODEL = { loading: false, ready: false, error: '', tris: 0, mat: null, mesh: null };   // static .glb fallback only
 const HERO_RIG = {
@@ -1470,114 +1490,56 @@ const RIG_RUN_GROUND = 4.2857;                 // Running clip ground speed: 3.0
 const RIG_ATK_OFFSET = [0.56, 0.96, 1.62];     // Dual Weapon Combo windows: left slash / right slash / cross X slash
 const RIG_ATK_RATE = [1.55, 1.60, 1.75];
 
+/* v1.2.1 matte ash palette — single charcoal/ash family, vertical gradient only */
 const HERO_PAL = (function(){
   function c(h){ return new THREE.Color(h).convertSRGBToLinear(); }
   return {
-    sole: c(0x0d0b0a), boot: c(0x2b211a), bootCuff: c(0x423120),
-    pants: c(0x272324), pantsHi: c(0x38332f),
-    belt: c(0x4b3322), buckle: c(0xb58d45), pouch: c(0x44321f),
-    tunic: c(0x5c3b24), tunicDark: c(0x34200f), tunicHi: c(0x7a5030),
-    shawl: c(0x686158), shawlDark: c(0x45413b), hood: c(0x5d574e), hoodRim: c(0x716a5f), hoodIn: c(0x1c1917),
-    skin: c(0xcfa084), skinShadow: c(0x9c765c), eye: c(0x120e0b),
-    sleeve: c(0x3c3530), bracer: c(0x60422b), bracerStrap: c(0x34231a), hand: c(0xab7d60),
-    rim: c(0xa6b8d8)
+    foot: c(0x17191d), mid: c(0x2b2e35), top: c(0x3a3f47),
+    hoodVoid: c(0x0f1115),   // soft matte shadow inside the hood (same ash hue — never skin)
+    rim: c(0xc4cee2)          // cool silver moonlight fresnel
   };
 })();
-
-function heroHash(x, y, z){
-  const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
-  return s - Math.floor(s);
-}
 
 function paintHeroGeometry(geom){
   const pos = geom.attributes.position;
   const col = new Float32Array(pos.count * 3);
   const P = HERO_PAL;
   const T = new THREE.Color();
-  function sstep(a, b, v){ const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
   for(let i = 0; i < pos.count; i++){
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), ax = Math.abs(x);
-    const n = heroHash(x * 1.7, y * 1.7, z * 1.7);
-    const n2 = heroHash(y * 3.1 + 1.3, x * 2.3, z * 1.1);
-    let faceK = 0;
-    // ---- base layers by height ----
-    const mantleY = 1.455 - 0.085 * clamp((ax - 0.17) / 0.12, 0, 1);
-    if(y < 0.405){
-      if(y < 0.048) T.copy(P.sole);
-      else {
-        T.copy(P.boot);
-        if(y > 0.33) T.lerp(P.bootCuff, clamp((y - 0.33) / 0.075, 0, 1));
-        if(z > 0.03 && y > 0.07 && y < 0.33 && Math.abs(Math.sin(y * 150 + x * 75)) > 0.88) T.lerp(P.bootCuff, 0.42); // laces
-      }
-    } else if(y < 0.995){
-      T.copy(P.pants).lerp(P.pantsHi, 0.2 + 0.45 * n);
-      if((y * 26) % 1 > 0.86) T.lerp(P.pants, 0.12); // thigh/knee folds
-    } else if(y < 1.075){
-      T.copy(P.belt);
-      if(z > 0.146 && ax < 0.075 && y > 1.004 && y < 1.06) T.copy(P.buckle);
-      else if(ax > 0.165 && ax < 0.245 && z > -0.01 && z < 0.15) T.copy(P.pouch).lerp(P.belt, 0.25); // belt pouches
-      else if(y < 1.012 || y > 1.066) T.lerp(P.tunicDark, 0.55);
-    } else if(y < mantleY){
-      T.copy(P.tunic).lerp(P.tunicDark, 0.22 + 0.5 * (0.5 + 0.5 * Math.sin(y * 46 + x * 21 + z * 9)));
-      if(z > 0.10 && ax < 0.035 + (y - 1.1) * 0.05 && y < 1.43) T.lerp(P.tunicDark, 0.55); // front seam
-      if(Math.abs(ax - (0.16 - (y - 1.1) * 0.22)) < 0.028 && y < 1.36 && z > 0.0) T.lerp(P.tunicDark, 0.6); // crossed straps
-      if(Math.abs(ax - (0.03 + (y - 1.1) * 0.24)) < 0.024 && y < 1.36 && z > 0.04) T.lerp(P.tunicDark, 0.55);
-      T.lerp(P.tunicHi, 0.18 * n2);
-    } else if(y < 1.64){
-      T.copy(P.shawl).lerp(P.shawlDark, 0.25 + 0.45 * clamp(0.5 - z * 3.2, 0, 1));
-      if(n2 > 0.62) T.lerp(P.shawlDark, 0.28);
-      if(y < mantleY + 0.045) T.lerp(P.shawlDark, 0.5); // mantle edge shadow
-    } else {
-      T.copy(P.hood).lerp(P.hoodRim, clamp((y - 1.64) / 0.13, 0, 1) * (z > 0.02 ? 0.65 : 0.18));
-      if(z < -0.03) T.lerp(P.shawlDark, 0.55);
-      if(z > 0.09 && ax < 0.11 && y > 1.56 && y < 1.72) T.lerp(P.hoodIn, 0.30 * sstep(0.09, 0.15, z));
-      if(n2 > 0.7) T.lerp(P.shawlDark, 0.22);
+    // 1) clean vertical ramp: soles #17191d → torso #2b2e35 → hood #3a3f47 (no left/right/front/back offsets)
+    const t = clamp(y / 1.78, 0, 1);
+    const k = t * t * (3 - 2 * t);
+    if(k < 0.5) T.copy(P.foot).lerp(P.mid, k * 2);
+    else T.copy(P.mid).lerp(P.top, (k - 0.5) * 2);
+    // 2) hood interior: a soft matte void (Dark-Souls style), never skin paint
+    if(y > 1.555 && y < 1.735 && ax < 0.085 && z > 0.085){
+      const fx = 1 - clamp((ax - 0.040) / 0.040, 0, 1);
+      const fy = clamp((y - 1.568) / 0.032, 0, 1) * clamp((1.722 - y) / 0.036, 0, 1);
+      const fz = clamp((z - 0.088) / 0.028, 0, 1);
+      const s = clamp(fx * fy * fz, 0, 1);
+      T.lerp(P.hoodVoid, 0.86 * s * s * (3 - 2 * s));
     }
-    // ---- arms (A-pose: hands out at |x| ≈ .50-.586, y ≈ .83-1.02) ----
-    if(y > 0.80 && y < 1.53 && ax > 0.255){
-      if(ax > 0.505){
-        T.copy(P.hand); if(y < 0.865) T.lerp(P.skinShadow, 0.45);
-      } else if(ax > 0.405){
-        T.copy(P.bracer);
-        if((y * 12.5) % 1 > 0.78) T.lerp(P.bracerStrap, 0.78);
-      } else if(y > mantleY){
-        T.copy(P.shawlDark).lerp(P.shawl, 0.3 + 0.3 * n);
-      } else {
-        T.copy(P.sleeve).lerp(P.tunicDark, 0.25 + 0.35 * n);
-      }
-    }
-    // ---- face opening & subtle features ----
-    if(y > 1.585 && y < 1.716 && ax < 0.068 && z > 0.128){
-      const ex = 1 - clamp(ax / 0.068, 0, 1);
-      const ey = clamp((y - 1.585) / 0.02, 0, 1) * clamp((1.716 - y) / 0.032, 0, 1);
-      const edge = clamp(Math.min(1, ex * 2.5) * ey, 0, 1);
-      T.copy(P.skinShadow).lerp(P.skin, edge * (0.88 + 0.12 * n));
-      if(y > 1.675) T.lerp(P.skinShadow, 0.32);               // brow shadow
-      if(y > 1.646 && y < 1.664 && ax > 0.016 && ax < 0.036 && z > 0.142) T.copy(P.eye);
-      faceK = 1;
-    }
-    const k = faceK ? (0.93 + 0.14 * n) : ((0.84 + 0.30 * n + 0.06 * (n2 - 0.5)) * (0.88 + 0.12 * clamp(y / 0.4, 0, 1)));
-    col[i * 3] = Math.min(1, T.r * k);
-    col[i * 3 + 1] = Math.min(1, T.g * k);
-    col[i * 3 + 2] = Math.min(1, T.b * k);
+    col[i * 3] = T.r; col[i * 3 + 1] = T.g; col[i * 3 + 2] = T.b;
   }
   geom.setAttribute('color', new THREE.BufferAttribute(col, 3));
 }
 
 function makeHeroMaterial(){
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.87, metalness: 0.10, vertexColors: true });
+  // matte sculpt: no rubber gloss (roughness 0.92, metalness 0.08)
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0.08, vertexColors: true });
   m.onBeforeCompile = function(shader){
     shader.uniforms.uRimColor = { value: HERO_PAL.rim.clone() };
-    shader.uniforms.uRimPow = { value: 1.35 };
-    shader.uniforms.uRimStr = { value: 0.30 };
+    shader.uniforms.uRimPow = { value: 3.0 };
+    shader.uniforms.uRimStr = { value: 0.55 };
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>',
       '#include <common>\nuniform vec3 uRimColor;\nuniform float uRimPow;\nuniform float uRimStr;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <output_fragment>',
-      'float heroRim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), uRimPow);\n' +
-      'outgoingLight += uRimColor * heroRim * uRimStr * (0.30 + 0.45 * clamp(normal.y, 0.0, 1.0) + 0.25 * clamp(normal.y * 0.5 + 0.5, 0.0, 1.0));\n' +
+      'float heroRim = pow(1.0 - max(dot(normalize(normal), normalize(vViewPosition)), 0.0), uRimPow);\n' +
+      'outgoingLight += uRimColor * heroRim * uRimStr * (0.42 + 0.58 * clamp(normal.y * 0.5 + 0.5, 0.0, 1.0));\n' +
       '#include <output_fragment>');
   };
-  m.customProgramCacheKey = function(){ return 'heroRimV1'; };
+  m.customProgramCacheKey = function(){ return 'heroAshRimV121'; };
   return m;
 }
 
@@ -1754,10 +1716,17 @@ function installHeroRig(fbxRoot, clips){
   HERO_RIG.mountL = new THREE.Group();
   if(bones.mixamorigRightHand) rigBindToHeroFrame(HERO_RIG.mountR, bones.mixamorigRightHand, [-0.545 * k, 0.925 * k, 0.100 * k], [1.86, 0, 0.48], k);
   if(bones.mixamorigLeftHand) rigBindToHeroFrame(HERO_RIG.mountL, bones.mixamorigLeftHand, [0.545 * k, 0.925 * k, 0.100 * k], [1.86, 0, -0.48], k);
-  // ---- curved cloak anchored to the spine bone (follows torso twist / lean) ----
+  // ---- curved cloak anchored to the spine bone: a fitted anchor that hugs the shoulders
+  //      (v1.2.1: Mixamo rig faces heroRoot-local -z, so the cloak frame is Y-flipped and sits
+  //       BEHIND the back at +z, neck-base height; H.cloak stays identity child for hero-axis sway) ----
   if(bones.mixamorigSpine2 && H.cloak){
     if(H.cloak.parent) H.cloak.parent.remove(H.cloak);
-    rigBindToHeroFrame(H.cloak, bones.mixamorigSpine2, [0, 1.59 * k, -0.17 * k], [0, 0, 0], k);
+    const anchor = new THREE.Group();
+    anchor.name = 'cloakAnchor';
+    rigBindToHeroFrame(anchor, bones.mixamorigSpine2, [0, 1.425 * k, 0.105 * k], [0, Math.PI, 0], k);
+    H.cloak.position.set(0, 0, 0); H.cloak.quaternion.set(0, 0, 0, 1); H.cloak.scale.set(1, 1, 1);
+    anchor.add(H.cloak);
+    HERO_RIG.cloakAnchor = anchor;
   }
   // ---- clips + mixer ----
   HERO_RIG.clips = clips || {};
@@ -1863,6 +1832,12 @@ function installHeroModel(root){
   root.position.set(0, 0, 0); root.rotation.set(0, 0, 0); root.scale.set(1, 1, 1);
   H.glbHolder.add(root);
   H.glbModel = root;
+  // v1.2.1: glb fallback is 1.1× taller than the rigged hero → same fitted cloak anchor in body frame
+  if(H.cloak){
+    H.cloak.position.set(0, 1.30, 0.10);
+    H.cloak.rotation.set(0, Math.PI, 0);
+    H.cloak.scale.setScalar(1.1);
+  }
   // hide procedural fallback body (cloak / mounts stay)
   for(let i = 0; i < H.legacyParts.length; i++) H.legacyParts[i].visible = false;
   H.glbLoaded = true;
@@ -2198,7 +2173,7 @@ function equipWeapon(tier, silent){
   }
   if(H.weaponLight){ H.body.remove(H.weaponLight); H.weaponLight = null; }
   if(tier >= 1){
-    const pl = new THREE.PointLight(tier === 2 ? 0xff3a22 : 0x6fb8ff, tier === 2 ? 1.5 : 0.7, 6.5, 1.8);
+    const pl = new THREE.PointLight(tier === 2 ? 0xff3a22 : 0x6fb8ff, tier === 2 ? 1.05 : 0.42, 6.0, 1.8);
     pl.position.set(0, 1.25, 0.35);
     H.body.add(pl);
     H.weaponLight = pl;
@@ -2215,8 +2190,8 @@ function equipCloak(tier, silent){
   H.cloak.add(buildCloak(tier));
   H.cloakLight = null;
   if(tier >= 1){
-    const cl = new THREE.PointLight(0xff3a20, 0.6, 4.6, 1.8);
-    cl.position.set(0, -0.55, -0.3);
+    const cl = new THREE.PointLight(0xc23a2a, 0.3, 3.6, 1.8);
+    cl.position.set(0, -0.5, 0.05);
     H.cloak.add(cl); H.cloakLight = cl;
   }
   hero.maxHp = 120 + (tier >= 1 ? 40 : 0);
@@ -2413,10 +2388,12 @@ function ultSetLights(on){
     lights.moon.color.setHex(0xff5a44); lights.moon.intensity = 2.1;
     lights.ember.color.setHex(0xff3a1a); lights.ember.intensity = 1.1;
     lights.hemi.color.setHex(0x9a6a7a);
+    if(lights.fill){ lights.fill.color.setHex(0xc08080); lights.fill.intensity = 0.5; }
   } else {
     lights.moon.color.copy(lights.moonBase.color); lights.moon.intensity = lights.moonBase.intensity;
     lights.ember.color.setHex(0xff8a4a); lights.ember.intensity = 0.28;
     lights.hemi.color.setHex(0x7d93c8);
+    if(lights.fill && lights.fillBase){ lights.fill.color.copy(lights.fillBase.color); lights.fill.intensity = lights.fillBase.intensity; }
     if(lights.ult) lights.ult.intensity = 0;
   }
 }
@@ -2741,38 +2718,38 @@ function rigAnimateHero(gdt, rdt){
   R.mixer.update(gdt);
   // body tilt / spin layered over the skeletal clip (keeps the v1.1 skill feel: leap flip, dash lean, flurry spin)
   const st = hero.state;
-  let lean = 0, roll = 0, spin = 0, cloakX = 0.24;
+  let lean = 0, roll = 0, spin = 0, cloakX = 0.07;   // v1.2.1: cloak rests against the back (was 0.24 → swung forward)
   if(st === 'attack'){
     const DUR = hero.comboIdx === 2 ? 0.42 : 0.30;
     const p = clamp(hero.t / DUR, 0, 1);
     lean = 0.08 + 0.07 * Math.sin(p * Math.PI);
     roll = (hero.comboIdx === 1 ? 1 : -1) * 0.08 * Math.sin(p * Math.PI);
     if(hero.comboIdx === 2) spin = easeOut(p) * Math.PI * 0.5;
-    cloakX = 0.42;
+    cloakX = 0.22;
   } else if(st === 'heavy'){
     if(hero.t < HEAVY_RISE){
       const p = clamp(hero.t / HEAVY_RISE, 0, 1);
-      lean = -0.32 * p; roll = Math.sin(p * 14) * 0.07; spin = easeInOut(p) * 2.4; cloakX = 0.9;
+      lean = -0.32 * p; roll = Math.sin(p * 14) * 0.07; spin = easeInOut(p) * 2.4; cloakX = 0.55;
     } else if(hero.t < HEAVY_FALL){
       const p = clamp((hero.t - HEAVY_RISE) / (HEAVY_FALL - HEAVY_RISE), 0, 1);
-      lean = lerp(-0.32, 0.34, p); spin = 2.4 + p * 3.9; cloakX = 0.25;
+      lean = lerp(-0.32, 0.34, p); spin = 2.4 + p * 3.9; cloakX = 0.14;
     } else {
       const q = clamp((hero.t - HEAVY_FALL) / 0.3, 0, 1);
-      lean = lerp(0.34, 0.04, q); spin = 6.3; cloakX = 0.5;
+      lean = lerp(0.34, 0.04, q); spin = 6.3; cloakX = 0.32;
     }
   } else if(st === 'dash'){
-    lean = 0.56; roll = Math.sin(hero.t * 44) * 0.06; cloakX = 1.0;
+    lean = 0.56; roll = Math.sin(hero.t * 44) * 0.06; cloakX = 0.62;
   } else if(st === 'whirl'){
-    spin = hero.t * 26; lean = 0.12; roll = Math.sin(hero.t * 26) * 0.1; cloakX = 0.85;
+    spin = hero.t * 26; lean = 0.12; roll = Math.sin(hero.t * 26) * 0.1; cloakX = 0.5;
   } else if(st === 'ult'){
     if(hero.t < 0.55){
       const p = hero.t / 0.55;
-      lean = 0.28 * p; spin = p * 3.2; roll = Math.sin(hero.t * 46) * 0.03; cloakX = 0.3;
+      lean = 0.28 * p; spin = p * 3.2; roll = Math.sin(hero.t * 46) * 0.03; cloakX = 0.16;
     } else {
-      spin = 3.2 + (hero.t - 0.55) * 16; lean = 0.08; roll = Math.sin(hero.t * 33) * 0.09; cloakX = 1.1;
+      spin = 3.2 + (hero.t - 0.55) * 16; lean = 0.08; roll = Math.sin(hero.t * 33) * 0.09; cloakX = 0.62;
     }
   } else if(st === 'free'){
-    if(hero.moving) cloakX = 0.58;
+    if(hero.moving) cloakX = 0.34;
     if(hero.hurtT > 0){ const hp = clamp(hero.hurtT / 0.55, 0, 1); lean -= 0.26 * hp; roll += Math.sin(G.time * 64) * 0.15 * hp; }
   }
   H.body.position.set(0, 0, 0);
@@ -2892,7 +2869,7 @@ function poseHero(gdt, rdt){
   H.cloak.rotation.z = Math.sin(t * 1.3) * 0.03;
 
   if(H.weaponLight){
-    H.weaponLight.intensity = (hero.atkTier === 2 ? 1.5 : 0.65) * (0.8 + 0.3 * Math.sin(t * 9));
+    H.weaponLight.intensity = (hero.atkTier === 2 ? 1.05 : 0.42) * (0.8 + 0.3 * Math.sin(t * 9));
   }
   for(const k in H.daggers){
     const d = H.daggers[k];
@@ -2948,7 +2925,7 @@ function poseHero(gdt, rdt){
       gm.emissive.setHex(0x000000); gm.emissiveIntensity = 0;
     }
   }
-  if(H.cloakLight) H.cloakLight.intensity = 0.55 + 0.14 * Math.sin(t * 7.3);
+  if(H.cloakLight) H.cloakLight.intensity = 0.30 + 0.07 * Math.sin(t * 7.3);
 }
 
 function poseDead(dt){
@@ -4656,7 +4633,7 @@ function updateCamera(dt){
   const aimE = boss || nearestEnemy(hero.x, hero.z, 6, null);
   if(aimE){ lx = hero.x + (aimE.x - hero.x) * 0.1; lz = hero.z + (aimE.z - hero.z) * 0.1; }
   lx += CAMF.x * 1.7; lz += CAMF.z * 1.7;
-  if(lights.hero){ lights.hero.position.set(hero.x - 2.5, hero.y + 5.0, hero.z + 3.0); }
+  if(lights.hero){ lights.hero.position.set(hero.x - 3.0, hero.y + 5.4, hero.z - 2.2); }
   camState.lookX = lerp(camState.lookX, lx, 1 - Math.exp(-5 * dt));
   camState.lookZ = lerp(camState.lookZ, lz, 1 - Math.exp(-5 * dt));
   camState.lookY = lerp(camState.lookY, 1.15 + hero.y * 0.35, 1 - Math.exp(-5 * dt));
