@@ -1483,9 +1483,8 @@ const HERO_RIG = {
   loading: false, ready: false, error: '', tris: 0, mat: null, root: null, mesh: null, skel: null,
   bones: {}, clips: {}, clipKeys: [], actions: {}, cur: null, curTag: '', curName: '', curRate: 1,
   mountL: null, mountR: null, normScale: 1, rawHeight: 0, height: 0, source: '',
-  ghostCount: 0, ghostErr: '', cloakAnchor: null
+  ghostCount: 0, ghostErr: '', cloakAnchor: null, cloakAnchorLocal: null
 };
-const CLOAK_FLIP_Y = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
 const RIG_HERO_H = 1.78;                       // game height in metres (world)
 const RIG_RUN_GROUND = 4.2857;                 // Running clip ground speed: 3.0 m per 0.7 s (measured from FBX Hips root motion)
 const RIG_ATK_OFFSET = [0.56, 0.96, 1.62];     // Dual Weapon Combo windows: left slash / right slash / cross X slash
@@ -1723,16 +1722,19 @@ function installHeroRig(fbxRoot, clips){
   if(bones.mixamorigRightHand) rigBindToHeroFrame(HERO_RIG.mountR, bones.mixamorigRightHand, [-0.545 * k, 0.925 * k, 0.100 * k], [1.86, 0, 0.48], k);
   if(bones.mixamorigLeftHand) rigBindToHeroFrame(HERO_RIG.mountL, bones.mixamorigLeftHand, [0.545 * k, 0.925 * k, 0.100 * k], [1.86, 0, -0.48], k);
   // ---- curved cloak anchored to the spine bone: a fitted anchor that hugs the shoulders
-  //      (v1.2.1: Mixamo rig faces heroRoot-local -z, so the cloak frame is Y-flipped and sits
-  //       BEHIND the back at +z, neck-base height; H.cloak stays identity child for hero-axis sway) ----
+  //      (v1.2.1: pin point at the upper back just below the neck — hero-local (0, 1.47m, -0.105m) —
+  //       and rigAnimateHero keeps it hanging in the hero frame (gravity), not inheriting the spine hunch/twist;
+  //       H.cloak stays an identity child for hero-axis sway) ----
   if(bones.mixamorigSpine2 && H.cloak){
     if(H.cloak.parent) H.cloak.parent.remove(H.cloak);
     const anchor = new THREE.Group();
     anchor.name = 'cloakAnchor';
-    rigBindToHeroFrame(anchor, bones.mixamorigSpine2, [0, 1.47 * k, 0.105 * k], [0, Math.PI, 0], k);
+    const cloakPin = [0, 1.47 * k, -0.105 * k];
+    rigBindToHeroFrame(anchor, bones.mixamorigSpine2, cloakPin, [0, 0, 0], k);
     H.cloak.position.set(0, 0, 0); H.cloak.quaternion.set(0, 0, 0, 1); H.cloak.scale.set(1, 1, 1);
     anchor.add(H.cloak);
     HERO_RIG.cloakAnchor = anchor;
+    HERO_RIG.cloakAnchorLocal = cloakPin;
   }
   // ---- clips + mixer ----
   HERO_RIG.clips = clips || {};
@@ -1840,8 +1842,8 @@ function installHeroModel(root){
   H.glbModel = root;
   // v1.2.1: glb fallback is 1.1× taller than the rigged hero → same fitted cloak anchor in body frame
   if(H.cloak){
-    H.cloak.position.set(0, 1.30, 0.10);
-    H.cloak.rotation.set(0, Math.PI, 0);
+    H.cloak.position.set(0, 1.47, -0.105);
+    H.cloak.rotation.set(0, 0, 0);
     H.cloak.scale.setScalar(1.1);
   }
   // hide procedural fallback body (cloak / mounts stay)
@@ -2123,6 +2125,7 @@ const CLOAKS = [
 ];
 const CD_MAX = { heavy: 6, dash: 3.5, whirl: 8, ult: 16 };
 const _qBody = new THREE.Quaternion(), _qSpine = new THREE.Quaternion();
+const _vCloak = new THREE.Vector3(), _mSpineInv = new THREE.Matrix4();
 
 const CAMF = (function(){ const l = Math.sqrt(CAM_OFF.x*CAM_OFF.x + CAM_OFF.z*CAM_OFF.z); return { x: -CAM_OFF.x/l, z: -CAM_OFF.z/l }; })();
 const CAMR = { x: -CAMF.z, z: CAMF.x };
@@ -2762,13 +2765,17 @@ function rigAnimateHero(gdt, rdt){
   H.body.rotation.set(lean, spin, roll);
   H.cloak.rotation.x = cloakX + Math.sin(G.time * 1.7) * 0.05;
   H.cloak.rotation.z = Math.sin(G.time * 1.3) * 0.03;
-  // v1.2.1 gravity-oriented cloak anchor: the cloth hangs from the upper back (does not inherit the spine hunch),
-  // still follows the body spin/lean (H.body) so combo spins carry the cape.
-  const CA = R.cloakAnchor, SP2 = R.bones.mixamorigSpine2;
-  if(CA && SP2){
+  // v1.2.1 gravity-oriented cloak anchor: the cloth hangs from a pin at the upper back (just below the neck)
+  // in the hero frame — it does not inherit the spine hunch/twist — and still follows the body spin/lean (H.body)
+  // so combo spins carry the cape.
+  const CA = R.cloakAnchor, SP2 = R.bones.mixamorigSpine2, PIN = R.cloakAnchorLocal;
+  if(CA && SP2 && PIN){
     H.body.getWorldQuaternion(_qBody);
     SP2.getWorldQuaternion(_qSpine);
-    CA.quaternion.copy(_qSpine.invert()).multiply(_qBody).multiply(CLOAK_FLIP_Y);
+    CA.quaternion.copy(_qSpine.invert()).multiply(_qBody);
+    _vCloak.set(PIN[0], PIN[1], PIN[2]).applyMatrix4(H.body.matrixWorld);
+    _mSpineInv.copy(SP2.matrixWorld).invert();
+    CA.position.copy(_vCloak.applyMatrix4(_mSpineInv));
   }
 }
 
