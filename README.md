@@ -1,11 +1,23 @@
-# 잿빛 단죄 — 도적 : 첫 복수의 밤 (ARPG Demo v1.1)
+# 잿빛 단죄 — 도적 : 첫 복수의 밤 (ARPG Demo v1.2)
 
 다크 판타지 **실시간 쿼터뷰 3D 핵앤슬래시 ARPG**의 첫 플레이어블 데모(`도적/단검 생존자` 편).
-`index.html` 하나와 Three.js r149(`three.min.js`) · glTF 로더(`GLTFLoader.js`, `SkeletonUtils.js`) · 실제 `.glb` 캐릭터 2종(`assets/hero_ranger.glb`, `assets/knight.glb`) · 경량 JPEG 4장으로 완결되는 정적 웹 게임입니다.
+`index.html` 하나와 Three.js r149(`three.min.js`) · glTF/FBX 로더(`GLTFLoader.js`, `SkeletonUtils.js`, `fflate.min.js`, `FBXLoader.js`) · **Mixamo 리깅 주인공 `assets/hero_rigged.fbx` + 모션 클립 3종(Idle·Running·Dual Weapon Combo)** · 성기사단 `assets/knight.glb` · 경량 JPEG 4장으로 완결되는 정적 웹 게임입니다.
 
 - 플레이: `index.html` (로컬 서버 또는 GitHub Pages)
 - 저장소: `https://github.com/zzangu1020/ARPG-3Force-s-WAR` (`main`)
 - 라이브: `https://zzangu1020.github.io/ARPG-3Force-s-WAR/`
+
+### v1.2 변경점 — Mixamo 실제 리깅·모션 4종(Idle · Running · Dual Weapon Combo) 통합
+- **주인공 스켈레탈 FBX**: `assets/hero_rigged.fbx`(Mixamo 리깅 ShadowboundRanger, SkinnedMesh 65본 · 53,692 tris · 원본 키 1.78m).
+  - `FBXLoader.js`(r147 UMD) + `fflate.min.js`로 로컬 파싱(외부 CDN 의존 0). `Box3`로 키 1.78m·발바닥 y=0 정밀 정규화(`normScale 0.9093`, heroRoot 1.1배 보정).
+  - v1.1의 **PBR 버텍스 컬러 + `onBeforeCompile` 달빛 프레넬 림라이트**를 바인드 포즈 `position` 기준으로 그대로 적용 → 애니메이션 중 색 번짐 없음.
+  - **실제 손 본(`mixamorigRightHand`/`mixamorigLeftHand`)에 양손 단검 3단계** 부착(녹슨 → 강철 흑요 → 혈빛 성물). A-포즈 그립을 본 로컬 좌표로 환산해 고정(부모 스케일 보정 자동) → Running·Combo 스윙에 따라 단검이 진짜 손과 함께 휘둘러짐.
+  - **등 본(`mixamorigSpine2`)에 곡면 망토 2단계**(누더기 → 수호자의 붉은 망토) 부착 → 달리기·몸 비틀기에 따라 자연스럽게 흔들림.
+  - 고스트 잔상도 `SkeletonUtils.clone`으로 복제한 리깅 클론이 **현재 스켈레톤 포즈를 복사**해 실제 실루엣 잔상 생성(돌진·낙하·난무).
+- **Mixamo 모션 3종**: `anim_idle.fbx`(4.0s) · `anim_run.fbx`(0.7s) · `anim_combo.fbx`(3.633s) — `FBXLoader`로 30fps·Int16 양자화 클립을 추출해 `assets/hero_anims.json`(150KB)으로 경량화(메모리/바인딩 충돌 0, 로딩 9.3MB→2.1MB). 원본 `anim_*.fbx`는 `FBXLoader` 런타임 폴백으로 유지.
+  - **루트 모션 제거(in-place)**: Hips 위치 트랙의 X·Z를 첫 키로 고정(Running 3.0m·Combo 2.2m 전진 제거), Y 보빙만 유지 — 제자리에서 재생해도 조이스틱/WASD 위치에서 이탈하지 않음.
+- **상태 머신(AnimationMixer, 크로스페이드)**: 정지 → `Idle`(0.2s) · 이동 → `Running`(0.15s, 이동 속도 비례 timeScale 1.49~1.61 = 6.4~6.91 m/s ÷ 클립 지면 속도 4.29 m/s) · Q/좌클릭 3연타·Space 질풍 난무·R 잿빛 단죄 → `Dual Weapon Combo`(클립 구간 0.56/0.96/1.62s 오프셋, 1.55×·1.60×·1.75×·1.8×·1.3×) · E 강습 낙하 = 도약/낙하 `Running` 2.7× → 착지 콤보 2.2× · Shift 쾌속 돌진 = `Running` 2.5× + 기울기·고스트. 공격 종료 후 자동 Idle/Running 복귀. 뼈대 클립 위에 v1.1의 기울기·스핀·망토 흔들림을 레이어로 유지.
+- **폴백**: FBX 파이프라인 실패 시에만 v1.1 정적 `assets/hero_ranger.glb`(GLTFLoader)로 폴백.
 
 ### v1.1 변경점 — "탈로블록" 임시 블록 → 실제 `.glb` 캐릭터
 - **주인공**: 조각 메시 `assets/hero_ranger.glb`(ShadowboundRanger, 1.10MB · 53,692 tris · 21,308 verts · 키 1.78m, 무텍스처 STL 기반)로 교체.
@@ -65,11 +77,19 @@
   three.min.js       # Three.js r149
   GLTFLoader.js      # three.js r147 examples/js UMD GLTFLoader (MIT, r149 호환)
   SkeletonUtils.js   # three.js r147 examples/js UMD SkeletonUtils (MIT, 스킨 클론용)
-  assets/hero_ranger.glb   # 주인공 실제 GLB (1.10MB, 53,692 tris, ShadowboundRanger)
+  FBXLoader.js       # three.js r147 examples/js UMD FBXLoader (MIT, 로컬)
+  fflate.min.js      # fflate 0.8.2 UMD (MIT) — FBX zlib 압축 해제용(로컬)
+  assets/hero_rigged.fbx   # v1.2 주인공 Mixamo 리깅 FBX (2.0MB, SkinnedMesh 65본, 53,692 tris)
+  assets/anim_idle.fbx     # Mixamo Idle 모션 (2.6MB) — 클립 추출 원본/폴백
+  assets/anim_run.fbx      # Mixamo Running 모션 (2.1MB)
+  assets/anim_combo.fbx    # Mixamo Dual Weapon Combo 모션 (2.4MB)
+  assets/hero_anims.json   # 30fps·Int16 클립 3종 (150KB, in-place 정규화 완료)
+  assets/hero_ranger.glb   # v1.1 정적 GLB — FBX 실패 시 폴백 전용 (1.10MB)
   assets/knight.glb        # 성기사단 KayKit Knight GLB (3.49MB, rigged, 76 clips, CC0)
   assets/KayKit-CC0-LICENSE.txt
   assets/cut_feast.jpg, cut_paladin.jpg, cut_rogue.jpg, cut_night.jpg  (합계 659KB)
-  shots_v11/         # v1.1 검증 스크린샷(저장소에는 올리지 않음)
+  shots_v12/         # v1.2 검증 스크린샷(저장소에는 올리지 않음)
+  shots_v11/         # v1.1 검증 스크린샷
   shots/             # v1.0 검증 스크린샷
   README.md
   _dev/              # 소스 분할(01_core~06_game.js, 02b_models.js, head/body.html) · build.py · VERIFY.md
@@ -78,19 +98,32 @@
 빌드: `python3 _dev/build.py` → `_dev/src/*`를 합쳐 `index.html` 생성 + esprima 문법 검사.
 
 ### 서드파티 라이선스
+- **Mixamo 캐릭터/모션 FBX 4종**(`hero_rigged.fbx`, `anim_idle.fbx`, `anim_run.fbx`, `anim_combo.fbx`) — 사용자가 Mixamo 계정으로 직접 리깅·다운로드한 에셋(© Adobe Mixamo). 클립 추출본 `hero_anims.json`은 해당 FBX에서 파생.
 - **KayKit Adventurers Character Pack 1.0 — Knight** © Kay Lousberg (www.kaylousberg.com), **CC0 1.0 Universal** (개인·상업 이용 무료, 출처 표기 불필요). 출처: `https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0` (`addons/kaykit_character_pack_adventures/Characters/gltf/Knight.glb`), 라이선스 원문 `assets/KayKit-CC0-LICENSE.txt`. 수정: 흑철 틴트, 얼굴 그늘 처리·붉은 눈, 투구/머리 축소, 방패 문장·보스 뿔 부착.
-- **Three.js r149 및 GLTFLoader/SkeletonUtils (r147 UMD)** MIT License, © three.js authors. `https://unpkg.com/three@0.147.0/examples/js/loaders/GLTFLoader.js` / `examples/js/utils/SkeletonUtils.js`.
+- **Three.js r149 및 GLTFLoader/SkeletonUtils/FBXLoader (r147 UMD)** MIT License, © three.js authors. `https://unpkg.com/three@0.147.0/examples/js/loaders/FBXLoader.js` 外.
+- **fflate 0.8.2** MIT License, © Arjun Barrett. `https://unpkg.com/fflate@0.8.2/umd/index.js`.
 
-## 5. 검증 요약 (v1.1 · 원격 Chrome 실측)
-- `python3 _dev/build.py` → ESPRIMA PARSE OK, `$('id')` 누락 0. 라이브 `index.html` MD5 일치, HTTP 200.
+## 5. 검증 요약 (v1.2 · 원격 Chrome 실측)
+- `python3 _dev/build.py` → ESPRIMA PARSE OK (209,496 chars), `$('id')` 누락 0. 라이브 `index.html` MD5 일치, HTTP 200.
+- 1920×945: 타이틀 → 클릭 시작 → `initThree` → `hero_rigged.fbx` 로드(`heroRiggedLoaded: true`, 53,692 tris, rawHeight 1.78 → normScale 0.9093 → height 1.78, `heroAnimSource: json`) · 클립 `idle`(4.0s)·`run`(0.7s)·`combo`(3.633s) 로드 · 본 65개 `mixamorig*` 이름 확인.
+- **실제 클립 재생 중 본 좌표 변화 실측**: Idle 중 양손·양발·단검 끝 좌표 변동, Running 중 좌우 발 교대(y 0.12↔0.46)·손 스윙·단검 끝 변동, atk0/1/2·whirl·ult·heavyAir/Land·dash 전환 시 골반 Hips XZ 고정(7.4→…) + 본/단검 회전 변동 확인.
+- **장비**: 단검 마운트가 `mixamorigRightHand`/`mixamorigLeftHand` 자식(스케일 1, 월드 1m/unit 보정) · 망토가 `mixamorigSpine2` 자식(자식 1→2, 점광 on) · 픽업으로 녹슨→강철 흑요→혈빛 성물(공격력 14→28→48)·누더기→수호자의 붉은 망토 전환 즉시 반영.
+- **상태 머신**: free idle → run(timeScale 1.493=6.4/4.2857, 0.15s 크로스페이드) → idle(0.2s) · Q 3연타 atk0→atk1→atk2(오프셋 0.56/0.96/1.62, 1.55/1.60/1.75×) · Space whirl(1.8×) · R ult(1.3×, slow-mo 0.22·배너) · E heavy(도약/낙하 run 2.7× → 착지 combo 2.2×) · Shift dash(run 2.5×, 고스트 5~6개) — 스킬 종료 후 자동 idle 복귀.
+- **실제 키보드 입력**(원격 Chrome): q=공격(보스 -48) · e=강습 낙하(cd 6, -125) · Shift=쾌속 돌진(cd 3.5, -67) · Space=질풍 난무(cd 8) · r=잿빛 단죄(cd 16, 배너·틱 피해).
+- **성기사단 전투**: 웨이브1 순찰병 4명(gltf) → 웨이브2 방패 성기사·순찰병(Walking_A/Running_A/1H_Melee_Attack_Chop, 가드) → 웨이브3 정찰대장 1500HP(2H_Melee_Attack_Chop) 정상 동작. 드랍/자동 습득·HUD 갱신 정상.
+- **폴백 검증**: `THREE.FBXLoader` 제거 후 시작 → `heroRigErr: no-FBXLoader`, `hero_ranger.glb` 정적 폴백 로드·레거시 히어로 경로 정상.
+- 915×412 모바일 가로(iframe 하네스, 검증 후 저장소에서 제거): `vw 915 / vh 412`, `touchUI true`, body.touch, `heroRiggedLoaded true`, 터치 레이아웃(equip 13..199×43..102 / waveInfo 388..527×9..36 / topRight 801..902×9..37 / skillBar 635..899×337..393 / joyBase 9..104×259..354) — 조이스틱 입력 경로로 running(timeScale 1.493), 스킬 버튼 클릭 → 강습 낙하(cd.heavy 6).
+- 콘솔: `__arpgErrors` 0, `__arpgConsoleErrors` 0 (전 과정).
+
+### v1.1 검증 요약 (원격 Chrome 실측)
 - 1920×945: 타이틀 → 시작 → `initThree` → `hero_ranger.glb` 로드(`heroLoaded: true`, 53,692 tris, 레거시 모델 숨김, 단검 마운트 L/R 각 1) · `knight.glb` 76클립 로드.
 - 웨이브1 순찰병 4명 모두 `gltf: true` — Running_A·1H_Melee_Attack_Slice_Horizontal/Stab·Hit_A·Death_A 클립 전환, 사망 시 사망 클립.
 - 스킬 5종 실제 키보드 입력: Q 콤보 3연타(14→14→21), E 강습 낙하(도약 y=4.5 → 착지 36 피해·4명 경직), Shift 쾌속 돌진(2.17 이동·무적 0.43·GLB 고스트 2), Space 질풍 난무(3킬), R 궁극기(슬로모 0.2·컷인 배너·틱 10 피해·폭발 flash 0.81·5킬).
 - 드랍·자동 습득: 강철 흑요 단검(atk 28), 수호자의 붉은 망토(최대 160·발광), 혈빛 성물 단검(atk 48), 생명의 불씨.
 - 웨이브2: 방패 성기사 2 + 순찰병 3 — Walking_A·1H_Melee_Attack_Chop·가드(방패 광), 웨이브3: 보스 1500HP — Walking_A → 격노 Spellcast_Raise → 2페이즈 slam(2H_Melee_Attack_Chop, 22→18.7 피해) → 사망 → 승리 엔딩(endKind victory).
 - 915×412 모바일 가로(iframe 하네스): `touchUI true`, body.touch, 조이스틱·스킬 버튼 5개(46/56px) 화면 내 수납(635~899), 실제 버튼 클릭 → 강습 낙하(cd.heavy 6, y=4.1), 조이스틱 입력 이동 3.18. 하네스 저장소에서 제거 완료.
-- 콘솔: `__arpgErrors` 0, `__arpgConsoleErrors` 0.
 
 ## 6. 배포 상태
-- `zzangu1020/ARPG-3Force-s-WAR` `main`에 `index.html`, `three.min.js`, `GLTFLoader.js`, `SkeletonUtils.js`, `assets/*.glb`, `assets/KayKit-CC0-LICENSE.txt`, `assets/*.jpg`, `README.md` 푸시 완료.
+- `zzangu1020/ARPG-3Force-s-WAR` `main`에 `index.html`, `three.min.js`, `GLTFLoader.js`, `SkeletonUtils.js`, `FBXLoader.js`, `fflate.min.js`, `assets/{hero_rigged,anim_idle,anim_run,anim_combo}.fbx`, `assets/hero_anims.json`, `assets/hero_ranger.glb`, `assets/knight.glb`, `assets/KayKit-CC0-LICENSE.txt`, `assets/*.jpg`, `README.md` 푸시 완료.
 - GitHub Pages 활성화 상태(라이브 HTTP 200). 최종 커밋·검증 상세는 `_dev/VERIFY.md`와 최종 보고 참고.
+
