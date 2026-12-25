@@ -2773,11 +2773,13 @@ function rigAnimateHero(gdt, rdt){
   if(CA && SP2 && PIN){
     H.body.getWorldQuaternion(_qBody);
     SP2.getWorldQuaternion(_qSpine);
-    // follow 65% of the upper-spine twist around the body's vertical axis so the cape stays on the shoulders when the torso turns
+    // follow 65% of the upper-spine twist around the body's vertical axis, capped at ±0.35 rad so a deep look-back
+    // (idle) cannot swing the cape across the chest; the cape stays on the shoulders when the torso turns gently.
     _qRel.copy(_qBody).invert().multiply(_qSpine);
     _eRel.setFromQuaternion(_qRel, 'YXZ');
-    const tw = _eRel.y;
-    CA.quaternion.copy(_qSpine.invert()).multiply(_qBody).multiply(_qTwist.setFromAxisAngle(_upY, tw * 0.65));
+    let twf = _eRel.y * 0.65;
+    if(twf > 0.35) twf = 0.35; else if(twf < -0.35) twf = -0.35;
+    CA.quaternion.copy(_qSpine.invert()).multiply(_qBody).multiply(_qTwist.setFromAxisAngle(_upY, twf));
     _vCloak.set(PIN[0], PIN[1], PIN[2]).applyMatrix4(H.body.matrixWorld);
     _mSpineInv.copy(SP2.matrixWorld).invert();
     CA.position.copy(_vCloak.applyMatrix4(_mSpineInv));
