@@ -762,7 +762,7 @@ function smat(color, o){
     color: cLin(color),
     roughness: (o.rough !== undefined ? o.rough : 0.82),
     metalness: (o.metal !== undefined ? o.metal : 0.15),
-    flatShading: true,
+    flatShading: (o.flat !== undefined ? o.flat : true),
     emissive: cLin(o.em || 0x000000),
     emissiveIntensity: (o.ei || 0),
     transparent: !!o.trans,
@@ -882,7 +882,7 @@ function initThree(){
   camera.position.set(HERO_HOME.x + CAM_OFF.x, CAM_OFF.y, HERO_HOME.z + CAM_OFF.z);
   camera.lookAt(HERO_HOME.x, 1.3, HERO_HOME.z);
 
-  lights.hemi = new THREE.HemisphereLight(0x8ea2d8, 0x2a1a10, 0.62);
+  lights.hemi = new THREE.HemisphereLight(0x8ea2d8, 0x2a1a10, 0.70);
   scene.add(lights.hemi);
   lights.moon = new THREE.DirectionalLight(0xa9bcff, 1.05);
   lights.moon.position.set(-14, 22, -10);
@@ -896,7 +896,7 @@ function initThree(){
   lights.hero = new THREE.PointLight(0xe8dcd0, 0.55, 8.5, 1.8);
   lights.hero.position.set(HERO_HOME.x - 3.0, 5.4, HERO_HOME.z - 2.2);
   scene.add(lights.hero);
-  lights.fill = new THREE.DirectionalLight(0x9fb2da, 0.78);
+  lights.fill = new THREE.DirectionalLight(0x9fb2da, 0.95);
   lights.fill.position.set(7, 9, 14);
   scene.add(lights.fill);
   lights.fillBase = { color: lights.fill.color.clone(), intensity: lights.fill.intensity };
@@ -1370,21 +1370,21 @@ function buildCloak(tier){
   const g = new THREE.Group();
   if(tier <= 0){
     // 누더기 망토 — 매트 차콜 애쉬(#23262c), 어깨에 붙는 짧은 숄 + 등 뒤 누더기 자락
-    const m = smat(0x23262c, { rough: 0.97, metal: 0.02, side: THREE.DoubleSide });
-    const m2 = smat(0x1a1c21, { rough: 0.97, metal: 0.02, side: THREE.DoubleSide });
-    g.add(makeCloakMesh({ mat: m, cols: 8, rows: 6, wTop: 0.40, wBot: 0.62, len: 0.66, zBack: -0.04, wrap: 0.165, flare: 0.06, ripple: 0.018, saddle: 0.055, ragged: true, seed: 2 }));
+    const m = smat(0x23262c, { rough: 0.97, metal: 0.02, flat: false, side: THREE.DoubleSide });
+    const m2 = smat(0x1a1c21, { rough: 0.97, metal: 0.02, flat: false, side: THREE.DoubleSide });
+    g.add(makeCloakMesh({ mat: m, cols: 8, rows: 6, wTop: 0.40, wBot: 0.62, len: 0.66, zBack: -0.04, wrap: 0.165, flare: 0.06, ripple: 0.012, saddle: 0.055, ragged: true, seed: 2 }));
     // slim shoulder roll resting on the shoulder line
     const roll = new THREE.Mesh(geo('cloak_roll0', function(){ return new THREE.TorusGeometry(0.165, 0.024, 6, 12, Math.PI); }), m2);
     roll.rotation.set(Math.PI / 2, 0, 0); roll.scale.set(1, 0.6, 1); roll.position.set(0, -0.012, 0.015);
     g.add(roll);
   } else {
     // 수호자의 붉은 망토 — 딥 버건디/크림슨(#761b22, 무광) + 얇은 앤틱 골드 테두리(#9a7b3c), 슬림한 앤틱 브론즈 클립
-    const mC = smat(0x761b22, { rough: 0.88, metal: 0.04, em: 0x1a0305, ei: 0.35, side: THREE.DoubleSide });
-    const mTrim = smat(0x9a7b3c, { rough: 0.62, metal: 0.55, em: 0x1a1204, ei: 0.15, side: THREE.DoubleSide });
+    const mC = smat(0x761b22, { rough: 0.88, metal: 0.04, flat: false, em: 0x1a0305, ei: 0.35, side: THREE.DoubleSide });
+    const mTrim = smat(0x9a7b3c, { rough: 0.62, metal: 0.55, flat: false, em: 0x1a1204, ei: 0.15, side: THREE.DoubleSide });
     const mCl = smat(0x8a6c38, { rough: 0.66, metal: 0.55, em: 0x120c03, ei: 0.12 });
     // thin antique-gold border strip (same drape, slightly larger & 1.5cm behind) + crimson cloth
-    g.add(makeCloakMesh({ mat: mTrim, cols: 10, rows: 10, wTop: 0.425, wBot: 0.645, len: 1.185, zBack: -0.054, wrap: 0.17, flare: 0.095, ripple: 0.02, saddle: 0.055, ragged: true, seed: 3, border: true }));
-    g.add(makeCloakMesh({ mat: mC, cols: 10, rows: 10, wTop: 0.40, wBot: 0.61, len: 1.16, zBack: -0.066, wrap: 0.165, flare: 0.095, ripple: 0.02, saddle: 0.055, ragged: true, seed: 3 }));
+    g.add(makeCloakMesh({ mat: mTrim, cols: 10, rows: 10, wTop: 0.425, wBot: 0.645, len: 1.185, zBack: -0.054, wrap: 0.17, flare: 0.095, ripple: 0.014, saddle: 0.055, ragged: true, seed: 3, border: true }));
+    g.add(makeCloakMesh({ mat: mC, cols: 10, rows: 10, wTop: 0.40, wBot: 0.61, len: 1.16, zBack: -0.066, wrap: 0.165, flare: 0.095, ripple: 0.014, saddle: 0.055, ragged: true, seed: 3 }));
     // slim matte antique-bronze shoulder roll + two small shoulder clasps (replaces the thick floating gold collar)
     const roll = new THREE.Mesh(geo('cloak_roll1', function(){ return new THREE.TorusGeometry(0.168, 0.016, 6, 12, Math.PI); }), mCl);
     roll.rotation.set(Math.PI / 2, 0, 0); roll.scale.set(1, 0.6, 1); roll.position.set(0, -0.012, 0.02);
@@ -1496,7 +1496,7 @@ const HERO_PAL = (function(){
   return {
     foot: c(0x17191d), mid: c(0x2b2e35), top: c(0x3a3f47),
     hoodVoid: c(0x0f1115),   // soft matte shadow inside the hood (same ash hue — never skin)
-    rim: c(0xc4cee2)          // cool silver moonlight fresnel
+    rim: c(0xb0bcd2)          // cool silver moonlight fresnel
   };
 })();
 
@@ -1535,8 +1535,8 @@ function makeHeroMaterial(){
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0.08, vertexColors: true });
   m.onBeforeCompile = function(shader){
     shader.uniforms.uRimColor = { value: HERO_PAL.rim.clone() };
-    shader.uniforms.uRimPow = { value: 3.0 };
-    shader.uniforms.uRimStr = { value: 0.55 };
+    shader.uniforms.uRimPow = { value: 3.2 };
+    shader.uniforms.uRimStr = { value: 0.26 };
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>',
       '#include <common>\nuniform vec3 uRimColor;\nuniform float uRimPow;\nuniform float uRimStr;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <output_fragment>',
