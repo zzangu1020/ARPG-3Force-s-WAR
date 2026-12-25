@@ -1,4 +1,4 @@
-# 잿빛 단죄 — 도적 : 첫 복수의 밤 (ARPG Demo v1.2)
+# 잿빛 단죄 — 도적 : 첫 복수의 밤 (ARPG Demo v1.2.1)
 
 다크 판타지 **실시간 쿼터뷰 3D 핵앤슬래시 ARPG**의 첫 플레이어블 데모(`도적/단검 생존자` 편).
 `index.html` 하나와 Three.js r149(`three.min.js`) · glTF/FBX 로더(`GLTFLoader.js`, `SkeletonUtils.js`, `fflate.min.js`, `FBXLoader.js`) · **Mixamo 리깅 주인공 `assets/hero_rigged.fbx` + 모션 클립 3종(Idle·Running·Dual Weapon Combo)** · 성기사단 `assets/knight.glb` · 경량 JPEG 4장으로 완결되는 정적 웹 게임입니다.
@@ -6,6 +6,17 @@
 - 플레이: `index.html` (로컬 서버 또는 GitHub Pages)
 - 저장소: `https://github.com/zzangu1020/ARPG-3Force-s-WAR` (`main`)
 - 라이브: `https://zzangu1020.github.io/ARPG-3Force-s-WAR/`
+
+### v1.2.1 변경점 — 탈고무인형: 매트 잿빛 실루엣 셰이더 · 망토 밀착 · 칼날 리파인
+- **재질**: 좌표 기반 휴리스틱 버텍스 컬러(살색·갈색·버클 얼룩 → "색 벗겨진 고무인형")를 전면 제거. `hero_rigged.fbx`(및 폴백 `hero_ranger.glb`)에 **단색 차콜/애쉬 계열의 부드러운 수직 그라데이션만**(발끝 `#17191d` → 몸통 `#2b2e35` → 상체·후드 `#3a3f47`; 좌우·앞뒤 동일) 적용, 후드 속은 같은 애쉬 톤의 **매트한 그림자(다크소울/Ashen)**로만 처리(살색·눈 없음).
+  - `MeshStandardMaterial` **roughness 0.92 · metalness 0.08**(고무 광택 제거) + `onBeforeCompile` **쿨 실버 프레넬 림라이트** `pow(1.0 - max(dot(N,V),0.0), 3.2) × 0.26` — 실루엣·후드 주름·벨트 윤곽만 은은하게.
+  - **조명 균형**: 따뜻한 `heroLight` 1.75/11 → 0.55/8.5(후방 좌측 림으로 이동), 카메라 쪽 **쿨 필 라이트** `DirectionalLight 0xacb6c6 0.95` 추가, hemi 0.62→0.70. 궁극기(붉은 달) 중에는 필 라이트도 붉게 전환.
+- **망토 밀착**: `mixamorigSpine2`에 **클로크 앵커(`cloakAnchor`)** 를 추가해 핀(상부 등·목덜미 바로 아래 `(0, 1.47m, -0.105m)`)과 프레임을 분리. 앵커는 매 프레임 **영웅 프레임(중력) 방향**으로 재정렬되고(척추의 구부정함·비틀림을 상속하지 않음), 몸통 스핀/기울기는 따라가며, 상부 척추 비틀림은 65%(±0.35 rad 상한)만 추종 → 어깨에 붙어 흘러내림.
+  - **수호자의 붉은 망토**: 딥 버건디/크림슨 `#761b22`(roughness 0.88, 발광 최소), **얇은 앤틱 골드 테두리 `#9a7b3c`**, 두껍게 떠 있던 금색 하이칼라·가슴 금장식 제거 → 슬림한 앤틱 브론즈(무광 `#8a6c38`) 어깨 롤 + 작은 숄더 클립 2개. 지느러미 없이 어깨에 붙는 곡면(어깨 경사 `saddle`)·슬림 폭(wTop 0.40 / wBot 0.61 / len 1.16).
+  - **누더기 망토**: 매트 차콜 애쉬 `#23262c`(smooth shading)로 주인공 실루엣과 통일, 슬림 롤.
+- **쌍단검 3단계 리파인**: 두꺼운 박스 가드/그립을 원통형 가죽 그립 + 얇은 가드 + 가는 4각 날로 다듬음(다이아 단면 두께 0.24~0.26).
+  - 녹슨 쌍단검: 어두운 무광 강철 `#565b62`(metal 0.72/rough 0.48) + 다크 스틸 에지 · 강철 흑요 단검: 흑요 `#1d222b` + 얇은 실버 에지(은은한 청광) · 혈빛 성물 단검: 딥 크림슨 `#6f1418` + 앤틱 다크 골드/브론즈 가드 `#7f6436`(형광 노랑 제거), 오라·점광 톤다운.
+- 자세한 실측·스크린샷: `_dev/VERIFY.md` v1.2.1 섹션 · `shots_v121/`.
 
 ### v1.2 변경점 — Mixamo 실제 리깅·모션 4종(Idle · Running · Dual Weapon Combo) 통합
 - **주인공 스켈레탈 FBX**: `assets/hero_rigged.fbx`(Mixamo 리깅 ShadowboundRanger, SkinnedMesh 65본 · 53,692 tris · 원본 키 1.78m).
@@ -88,6 +99,7 @@
   assets/knight.glb        # 성기사단 KayKit Knight GLB (3.49MB, rigged, 76 clips, CC0)
   assets/KayKit-CC0-LICENSE.txt
   assets/cut_feast.jpg, cut_paladin.jpg, cut_rogue.jpg, cut_night.jpg  (합계 659KB)
+  shots_v121/        # v1.2.1 검증 스크린샷(저장소에는 올리지 않음)
   shots_v12/         # v1.2 검증 스크린샷(저장소에는 올리지 않음)
   shots_v11/         # v1.1 검증 스크린샷
   shots/             # v1.0 검증 스크린샷
@@ -102,6 +114,15 @@
 - **KayKit Adventurers Character Pack 1.0 — Knight** © Kay Lousberg (www.kaylousberg.com), **CC0 1.0 Universal** (개인·상업 이용 무료, 출처 표기 불필요). 출처: `https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0` (`addons/kaykit_character_pack_adventures/Characters/gltf/Knight.glb`), 라이선스 원문 `assets/KayKit-CC0-LICENSE.txt`. 수정: 흑철 틴트, 얼굴 그늘 처리·붉은 눈, 투구/머리 축소, 방패 문장·보스 뿔 부착.
 - **Three.js r149 및 GLTFLoader/SkeletonUtils/FBXLoader (r147 UMD)** MIT License, © three.js authors. `https://unpkg.com/three@0.147.0/examples/js/loaders/FBXLoader.js` 外.
 - **fflate 0.8.2** MIT License, © Arjun Barrett. `https://unpkg.com/fflate@0.8.2/umd/index.js`.
+
+## 5. 검증 요약 (v1.2.1 · 원격 Chrome 실측)
+- `python3 _dev/build.py` → ESPRIMA PARSE OK (210,765 chars), `$('id')` 누락 0. 라이브 `index.html` MD5 로컬=저장소=라이브 일치, HTTP 200.
+- 1920×945: `heroRiggedLoaded: true`(53,692 tris, `heroAnimSource: json`), `__arpgErrors []` · `__arpgConsoleErrors []`.
+- **재질 실측**: hero material roughness 0.92 / metalness 0.08 / vertexColors — 정점 컬러 평균(linear) 발끝 (0.0089,0.0101,0.0127)=`#17191d`, 몸통 0.030/0.035/0.045=`#2b2e35`, 머리 0.039/0.046/0.058=`#3a3f47`; 같은 높이의 좌/우·앞/뒤 평균 동일(0.0304 vs 0.0305) → 얼룩 0.
+- **상태 머신**: idle(단검 끝·손 좌표 변동) → run(timeScale 1.49, 좌우 발 y 0.116↔0.307 / 0.449↔0.205 교대, 1.25m 이동) → 3연타 atk0→atk1→atk2 · whirl · heavy · dash · ult 모두 상태·쿨다운 정상.
+- **장비 교체**: equip(1)→강철 흑요, equip(2,1)→혈빛 성물·수호자의 붉은 망토(maxHp 160·atk 48). 망토 자식 2(누더기: 천+롤) / 5(붉은 망토: 금테+천+롤+클립 2), `cloakAnchor` 월드 위치 (0, 1.47, 영웅 뒤 −0.105) · 망토 bbox 상단 y 1.49 → 어깨 높이. 단검 로컬 bbox 폭 0.115(녹슨)·0.145(흑요)·0.229(혈빛, 곡면 날 포함), 길이 0.75·0.99·1.26m.
+- **폴백**: `THREE.FBXLoader = undefined` → `heroRigErr: no-FBXLoader`, `hero_ranger.glb` 로드(heroRiggedLoaded false, 마운트 1/1, 에러 0), 새 망토 앵커로 등에 정상 밀착.
+- 스크린샷 `/workspace/arpg-demo/shots_v121/`: `01_idle_closeup.png` · `02_running_midstride.png` · `03_equipped_red_cloak_combo.png` · `04_combat_overview.png`(+ `05_fallback_glb_cloak.png`).
 
 ## 5. 검증 요약 (v1.2 · 원격 Chrome 실측)
 - `python3 _dev/build.py` → ESPRIMA PARSE OK (209,496 chars), `$('id')` 누락 0. 라이브 `index.html` MD5 일치, HTTP 200.
