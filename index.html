@@ -896,7 +896,7 @@ function initThree(){
   lights.hero = new THREE.PointLight(0xe8dcd0, 0.55, 8.5, 1.8);
   lights.hero.position.set(HERO_HOME.x - 3.0, 5.4, HERO_HOME.z - 2.2);
   scene.add(lights.hero);
-  lights.fill = new THREE.DirectionalLight(0x9fb2da, 0.95);
+  lights.fill = new THREE.DirectionalLight(0xacb6c6, 0.95);
   lights.fill.position.set(7, 9, 14);
   scene.add(lights.fill);
   lights.fillBase = { color: lights.fill.color.clone(), intensity: lights.fill.intensity };
@@ -1450,8 +1450,8 @@ function buildDagger(tier){
     blade(mB, 0.047, 0.50, -0.030, 0.735, 0, -0.32, 0.24);
     blade(mE, 0.021, 0.49, 0.066, 0.305, 0.008, 0.10, 0.42);
     blade(mE, 0.019, 0.45, 0.002, 0.745, 0.008, -0.32, 0.42);
-    const aura = new THREE.Mesh(geo('plane1x1', function(){ return new THREE.PlaneGeometry(1, 1); }), bmat(0xc22a1c, { add: true, op: 0.22, side: THREE.DoubleSide }));
-    aura.scale.set(0.42, 1.2, 1); aura.position.set(0, 0.5, 0); g.add(aura);
+    const aura = new THREE.Mesh(geo('plane1x1', function(){ return new THREE.PlaneGeometry(1, 1); }), bmat(0xc22a1c, { add: true, op: 0.16, side: THREE.DoubleSide }));
+    aura.scale.set(0.26, 0.92, 1); aura.position.set(0, 0.42, 0); g.add(aura);
     g.userData.aura = aura;
   }
   return g;
@@ -2894,7 +2894,7 @@ function poseHero(gdt, rdt){
   }
   for(const k in H.daggers){
     const d = H.daggers[k];
-    if(d && d.userData && d.userData.aura) d.userData.aura.material.opacity = 0.25 + 0.12 * Math.sin(t * 14 + (k === 'L' ? 1.7 : 0));
+    if(d && d.userData && d.userData.aura) d.userData.aura.material.opacity = 0.12 + 0.05 * Math.sin(t * 14 + (k === 'L' ? 1.7 : 0));
   }
 
   // ---- v1.1 real .glb hero : hand-mounted daggers, breathing, hit flash, cloak glow ----
