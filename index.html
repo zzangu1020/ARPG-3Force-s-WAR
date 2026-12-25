@@ -2124,8 +2124,9 @@ const CLOAKS = [
   { name: '수호자의 붉은 망토', desc: '최대 체력 +40 · 받는 피해 -15% · 이동 +8%' }
 ];
 const CD_MAX = { heavy: 6, dash: 3.5, whirl: 8, ult: 16 };
-const _qBody = new THREE.Quaternion(), _qSpine = new THREE.Quaternion();
-const _vCloak = new THREE.Vector3(), _mSpineInv = new THREE.Matrix4();
+const _qBody = new THREE.Quaternion(), _qSpine = new THREE.Quaternion(), _qRel = new THREE.Quaternion(), _qTwist = new THREE.Quaternion();
+const _eRel = new THREE.Euler();
+const _vCloak = new THREE.Vector3(), _mSpineInv = new THREE.Matrix4(), _upY = new THREE.Vector3(0, 1, 0);
 
 const CAMF = (function(){ const l = Math.sqrt(CAM_OFF.x*CAM_OFF.x + CAM_OFF.z*CAM_OFF.z); return { x: -CAM_OFF.x/l, z: -CAM_OFF.z/l }; })();
 const CAMR = { x: -CAMF.z, z: CAMF.x };
@@ -2772,7 +2773,11 @@ function rigAnimateHero(gdt, rdt){
   if(CA && SP2 && PIN){
     H.body.getWorldQuaternion(_qBody);
     SP2.getWorldQuaternion(_qSpine);
-    CA.quaternion.copy(_qSpine.invert()).multiply(_qBody);
+    // follow 65% of the upper-spine twist around the body's vertical axis so the cape stays on the shoulders when the torso turns
+    _qRel.copy(_qBody).invert().multiply(_qSpine);
+    _eRel.setFromQuaternion(_qRel, 'YXZ');
+    const tw = _eRel.y;
+    CA.quaternion.copy(_qSpine.invert()).multiply(_qBody).multiply(_qTwist.setFromAxisAngle(_upY, tw * 0.65));
     _vCloak.set(PIN[0], PIN[1], PIN[2]).applyMatrix4(H.body.matrixWorld);
     _mSpineInv.copy(SP2.matrixWorld).invert();
     CA.position.copy(_vCloak.applyMatrix4(_mSpineInv));
